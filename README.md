@@ -1,2 +1,34 @@
-# chess
-Single-player web chess app at chess.tido.site
+# Chess
+
+Single-player chess at [chess.tido.site](https://chess.tido.site). Ten minutes each against Stockfish at a rating you pick, then a review of your three costliest moves with replays on the board.
+
+It is a static site: TypeScript, React and Vite, with Stockfish 19 (lite, single-threaded WASM) in a Web Worker. No backend, CDN or special response headers are needed. Rating, daily streak and the last 40 games live in `localStorage` under `chess.v1`.
+
+## Run it
+
+```bash
+npm ci
+npm run dev
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run build` | Typechecks and builds `dist/` |
+| `npm test` | Checks the daily streak rules |
+| `npm run smoke` | Plays games against `dist/` in headless Chrome and saves screenshots to `smoke-output/` |
+| `npm run calibrate` | Measures the opponent levels by playing them against each other |
+| `scripts/deploy-nuc.sh` | Installs, builds and puts the Umami tag back into `dist/index.html` |
+
+## How it works
+
+- **Opponent strength.** From 1320 up, Stockfish limits itself with `UCI_Elo`. Below that it cannot, so the app scores every legal move with a shallow search and picks one with human-sized errors. `src/engine/opponent.ts` holds the model and the measured rating curve.
+- **Rating.** Standard Elo with K = 32.
+- **Daily streak.** One finished game per calendar day in `America/Los_Angeles`.
+- **Review.** Two workers score every position, then look deeper at the worst moves. `src/review/analyze.ts` picks the moments by lost winning chances, and `src/review/explain.ts` turns them into words.
+
+## Licences
+
+The app is GPL-3.0-or-later because it bundles GPL work:
+
+- [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.2 by Nathan Rugg and Chess.com, based on [Stockfish](https://github.com/official-stockfish/Stockfish). Unmodified, in `public/assets/engine/` with its licence.
+- The "mpchess" pieces by [Maxime Chupin](https://github.com/chupinmaxime), recoloured.

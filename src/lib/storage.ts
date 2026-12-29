@@ -1,0 +1,45 @@
+import { DEFAULT_RATING } from './rating.ts';
+import { NO_STREAK, type Streak } from './streak.ts';
+import type { ActiveGame, Color, GameRecord } from './types.ts';
+
+const KEY = 'chess.v1';
+const MAX_GAMES = 40;
+
+export interface Saved {
+  rating: number;
+  games: GameRecord[];
+  streak: Streak;
+  sound: boolean;
+  opponent: number;
+  matchRating: boolean;
+  side: Color | 'random';
+  active: ActiveGame | null;
+}
+
+const DEFAULTS: Saved = {
+  rating: DEFAULT_RATING,
+  games: [],
+  streak: NO_STREAK,
+  sound: true,
+  opponent: DEFAULT_RATING,
+  matchRating: true,
+  side: 'random',
+  active: null,
+};
+
+export function load(): Saved {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+export function save(saved: Saved) {
+  const games = saved.games.slice(0, MAX_GAMES);
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...saved, games }));
+  } catch {
+    // Storage can be full or blocked in private browsing; the game still works without it.
+  }
+}
