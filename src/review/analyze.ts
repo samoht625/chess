@@ -1,13 +1,12 @@
 import { Chess } from 'chess.js';
 import type { Engine, PvLine } from '../engine/engine.ts';
 import { START_FEN, turnOf } from '../lib/chess.ts';
-import type { Color, GameRecord, Moment, Review, Score } from '../lib/types.ts';
+import { type Color, type GameRecord, type Moment, type Review, REVIEW_VERSION, type Score } from '../lib/types.ts';
 import { explain } from './explain.ts';
 
 const SCAN_BUDGET_MS = 4200;
 const DEEP_MS = 260;
 const DEEP_CANDIDATES = 7;
-const LINE_PLIES = 6;
 const REPEAT_WEIGHT = 0.35;
 
 type GameInput = Pick<GameRecord, 'color' | 'moves'>;
@@ -126,15 +125,16 @@ export async function analyzeGame(
       before: evaluations[ply].score,
       after: evaluations[ply + 1].score,
       drop: drop(ply),
-      bestLine: evaluations[ply].pv.slice(0, LINE_PLIES),
+      bestLine: evaluations[ply].pv,
       replyLine: evaluations[ply + 1].pv,
     }),
   }));
-  const moments = pickVaried(pool);
+  const moments = pickVaried(pool).sort((a, b) => a.ply - b.ply);
 
   const accuracies = userPlies.map((ply) => Math.min(100, Math.max(0, 103.1668 * Math.exp(-0.04354 * drop(ply)) - 3.1669)));
   onProgress(1);
   return {
+    version: REVIEW_VERSION,
     moments,
     scores: evaluations.map(({ score }) => score),
     accuracy: accuracies.length ? Math.round(accuracies.reduce((a, b) => a + b, 0) / accuracies.length) : 0,

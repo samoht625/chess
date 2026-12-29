@@ -12,7 +12,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test scripts/streak.test.ts",
+    "test": "node --test scripts/*.test.ts",
     "smoke": "node scripts/smoke.mjs",
     "calibrate": "node scripts/calibrate.ts"
   },

@@ -4,12 +4,14 @@ import { type BoardPiece, PIECE_NAME, piecesOf } from '../lib/chess.ts';
 import type { Color } from '../lib/types.ts';
 import { Piece } from './Piece.tsx';
 
-export type Tone = 'played' | 'best' | 'threat';
+export type Tone = 'played' | 'best';
 
 export interface Arrow {
   from: Square;
   to: Square;
   tone: Tone;
+  /** The move is already on the board, so keep its arrow under the piece that made it. */
+  made?: boolean;
 }
 
 export interface Mark {
@@ -257,6 +259,7 @@ export const Board = memo(function Board({
         </div>
       ))}
       {hover && targets.some(({ to }) => to === hover) && <div className="square hover" style={place(hover, orientation)} />}
+      {arrows.some(({ made }) => made) && <Arrows arrows={arrows.filter(({ made }) => made)} orientation={orientation} />}
       {pieces.map((piece) => {
         const square = promotion?.from === piece.square ? promotion.to : piece.square;
         const hidden = promotion?.to === piece.square;
@@ -275,7 +278,7 @@ export const Board = memo(function Board({
       {targets.map(({ to, capture }) => (
         <div key={to} className={`square ${capture ? 'target-capture' : 'target'}`} style={place(to, orientation)} />
       ))}
-      {arrows.length > 0 && <Arrows arrows={arrows} orientation={orientation} />}
+      {arrows.some(({ made }) => !made) && <Arrows arrows={arrows.filter(({ made }) => !made)} orientation={orientation} />}
       {mark && (
         <div className="square mark-holder" style={place(mark.square, orientation)}>
           <span className={`mark ${mark.tone}`}>{mark.text}</span>
@@ -295,13 +298,15 @@ export const Board = memo(function Board({
 
 function Arrows({ arrows, orientation }: { arrows: Arrow[]; orientation: Color }) {
   return (
-    <svg className="arrows" viewBox="0 0 8 8" aria-hidden="true">
-      {arrows.map(({ from, to, tone }) => {
+    <svg className={`arrows${arrows[0].made ? ' made' : ''}`} viewBox="0 0 8 8" aria-hidden="true">
+      {arrows.map(({ from, to, tone, made }) => {
         const a = position(from, orientation);
         const b = position(to, orientation);
         const length = Math.hypot(b.x - a.x, b.y - a.y);
         const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-        const tip = length - 0.08;
+        // A made move leaves its origin empty and its head must show beside the piece.
+        const tail = made ? 0 : 0.32;
+        const tip = length - (made ? 0.34 : 0.08);
         const neck = tip - 0.36;
         const half = 0.085;
         return (
@@ -310,7 +315,7 @@ function Arrows({ arrows, orientation }: { arrows: Arrow[]; orientation: Color }
             className={`arrow ${tone}`}
             data-arrow={`${tone}:${from}${to}`}
             transform={`translate(${a.x + 0.5} ${a.y + 0.5}) rotate(${angle})`}
-            d={`M.32 ${-half}H${neck}V-.25L${tip} 0L${neck} .25V${half}H.32A${half} ${half} 0 0 1 .32 ${-half}Z`}
+            d={`M${tail} ${-half}H${neck}V-.25L${tip} 0L${neck} .25V${half}H${tail}A${half} ${half} 0 0 1 ${tail} ${-half}Z`}
           />
         );
       })}
