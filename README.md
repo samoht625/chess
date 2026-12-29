@@ -14,14 +14,14 @@ npm run dev
 | Command | What it does |
 | --- | --- |
 | `npm run build` | Typechecks and builds `dist/` |
-| `npm test` | Checks the daily streak rules, the game endings and the mistake walkthrough |
+| `npm test` | Checks the daily streak rules, the game endings, the mistake walkthrough and the opponent |
 | `npm run smoke` | Plays games against `dist/` in headless Chrome and saves screenshots to `smoke-output/` |
 | `npm run calibrate` | Measures the opponent levels by playing them against each other |
 | `scripts/deploy-nuc.sh` | Installs, builds and puts the Umami tag back into `dist/index.html` |
 
 ## How it works
 
-- **Opponent strength.** From 1320 up, Stockfish limits itself with `UCI_Elo`. Below that it cannot, so the app scores every legal move with a shallow search and picks one with human-sized errors. `src/engine/opponent.ts` holds the model and the measured rating curve.
+- **Opponent strength.** Every rating from 600 to 2800 uses one human-like model. Stockfish scores a handful of candidate moves at a depth that grows with rating, and the opponent usually picks one of the best few, takes obvious captures and mates, and now and then makes a mistake that looked good at first glance. `src/engine/opponent.ts` holds the model and its rating anchors.
 - **Rating.** Standard Elo with K = 32.
 - **Daily streak.** One finished game per calendar day in `America/Los_Angeles`.
 - **Endings.** The last move lands, the kings are marked, and after a pause the result card arrives beside or below the board. `src/lib/ending.ts` holds the timing and the words. The review is worked out in the background from the moment the game ends (`src/useAnalysis.ts`).

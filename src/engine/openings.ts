@@ -1,5 +1,3 @@
-import { NATIVE_MIN_ELO } from './opponent.ts';
-
 /** Common openings. They name the position on screen and vary how the opponent starts. */
 const OPENINGS: [name: string, moves: string][] = [
   ["King's Pawn", 'e4 e5'],
@@ -81,9 +79,40 @@ export function openingName(sans: string[]): string | null {
   return best;
 }
 
+const BOOK_DEPTH = Math.max(...LINES.map(({ moves }) => moves.length));
+const BOOK_ANCHORS: [elo: number, plies: number][] = [
+  [600, 4],
+  [1000, 7],
+  [1200, 8],
+  [1600, BOOK_DEPTH],
+];
+
+/** How many plies of the book a rating follows. */
+export function bookDepth(elo: number): number {
+  const upper = BOOK_ANCHORS.findIndex(([anchor]) => anchor >= elo);
+  if (upper === 0) return BOOK_ANCHORS[0][1];
+  if (upper < 0) return BOOK_DEPTH;
+  const [lowElo, low] = BOOK_ANCHORS[upper - 1];
+  const [highElo, high] = BOOK_ANCHORS[upper];
+  return Math.round(low + ((high - low) * (elo - lowElo)) / (highElo - lowElo));
+}
+
+/** Popular first moves and replies, weighted up over rarer choices. */
+const POPULAR: Record<string, number> = { e4: 2, d4: 1.6, e5: 1.5, c5: 1.5, d5: 1.6, Nf6: 1.6 };
+
 export function bookMove(sans: string[], elo: number, random: () => number = Math.random): string | null {
-  const limit = elo < 900 ? 2 : elo < NATIVE_MIN_ELO ? 5 : 10;
-  if (sans.length >= limit) return null;
-  const next = LINES.filter(({ moves }) => moves.length > sans.length && commonPrefix(sans, moves) === sans.length);
-  return next.length ? next[Math.floor(random() * next.length)].moves[sans.length] : null;
+  if (sans.length >= bookDepth(elo)) return null;
+  const weights = new Map<string, number>();
+  for (const { moves } of LINES) {
+    if (moves.length <= sans.length || commonPrefix(sans, moves) !== sans.length) continue;
+    const next = moves[sans.length];
+    const boost = sans.length < 2 ? (POPULAR[next] ?? 0.7) : 1;
+    weights.set(next, (weights.get(next) ?? 0) + boost);
+  }
+  let roll = random() * [...weights.values()].reduce((sum, w) => sum + w, 0);
+  for (const [next, weight] of weights) {
+    roll -= weight;
+    if (roll <= 0) return next;
+  }
+  return null;
 }

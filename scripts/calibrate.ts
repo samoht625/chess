@@ -1,6 +1,9 @@
 /**
- * Measures the below-1320 opponent levels by playing them against each other and
- * against Stockfish's own UCI_Elo 1320. Usage: npm run calibrate -- [games per pair]
+ * Measures the opponent levels by playing them against each other.
+ *   npm run calibrate -- [games]                 neighbouring levels
+ *   npm run calibrate -- [games] stockfish       levels against Stockfish's UCI_Elo
+ *   npm run calibrate -- [games] 1400 1200       one pairing
+ *   npm run calibrate -- [games] 1400 sf1400     one pairing against UCI_Elo
  */
 import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync } from 'node:fs';
@@ -9,7 +12,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Chess } from 'chess.js';
 import { Engine, type Transport } from '../src/engine/engine.ts';
-import { chooseMove, errorModel, NATIVE_MIN_ELO, sampleMove } from '../src/engine/opponent.ts';
+import { bookMove } from '../src/engine/openings.ts';
+import { ANCHORS, chooseMove } from '../src/engine/opponent.ts';
+import { toUci } from '../src/lib/chess.ts';
+
+/** Stockfish cannot limit itself below this rating. */
+const STOCKFISH_MIN_ELO = 1320;
 
 // The engine is CommonJS, so run a copy outside this package's "type": "module".
 const engineDir = mkdtempSync(join(tmpdir(), 'chess-engine-'));
@@ -34,28 +42,36 @@ function processTransport(): Transport {
   };
 }
 
-type Player = { name: string; move(engine: Engine, moves: string[]): Promise<string | undefined> };
-
-const sampled = (skill: number): Player => ({
-  name: `skill ${skill.toFixed(2)}`,
-  async move(engine, moves) {
-    const model = errorModel(skill);
-    const { lines } = await engine.search({ moves, limit: { depth: model.depth }, multiPv: 256 });
-    return sampleMove(lines, model, Math.random)?.uci;
-  },
-});
+type Player = { name: string; elo: number; move(engine: Engine, moves: string[]): Promise<string | undefined> };
 
 const rated = (elo: number): Player => ({
   name: `elo ${elo}`,
+  elo,
   move: async (engine, moves) => (await chooseMove(engine, moves, elo))?.uci,
 });
 
+/** The old UCI_Elo opponent, with its old time budget. */
+const stockfish = (elo: number): Player => {
+  const limit = Math.max(STOCKFISH_MIN_ELO, elo);
+  const movetime = Math.round(40 + 1060 * Math.min(1, (limit - STOCKFISH_MIN_ELO) / 1300));
+  return {
+    name: `stockfish ${limit}`,
+    elo: limit,
+    move: async (engine, moves) => (await engine.search({ moves, limit: { movetime }, elo: limit })).best ?? undefined,
+  };
+};
+
+const player = (spec: string) => (spec.startsWith('sf') ? stockfish(Number(spec.slice(2))) : rated(Number(spec)));
+
 /** Returns White's score. Games past 200 plies count as drawn. */
 async function play(engine: Engine, white: Player, black: Player): Promise<number> {
+  engine.newGame();
   const chess = new Chess();
   const moves: string[] = [];
   while (!chess.isGameOver() && moves.length < 200) {
-    const uci = await (chess.turn() === 'w' ? white : black).move(engine, moves);
+    const side = chess.turn() === 'w' ? white : black;
+    const book = bookMove(chess.history(), side.elo);
+    const uci = book ? toUci(new Chess(chess.fen()).move(book)) : await side.move(engine, moves);
     if (!uci) break;
     chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     moves.push(uci);
@@ -86,17 +102,14 @@ async function match(engines: Engine[], a: Player, b: Player, games: number) {
 const games = Number(process.argv[2] ?? 60);
 const engines = Array.from({ length: Math.max(1, availableParallelism() - 1) }, () => new Engine(processTransport));
 
-if (process.argv[3] === 'levels') {
-  const levels = [600, 800, 1000, 1200, NATIVE_MIN_ELO, 1500].map(rated);
-  for (let i = 1; i < levels.length; i++) await match(engines, levels[i], levels[i - 1], games);
+const [mode, rival] = process.argv.slice(3);
+if (mode === 'stockfish') {
+  for (const elo of [1400, 1800, 2200]) await match(engines, rated(elo), stockfish(elo), games);
+} else if (mode && rival) {
+  await match(engines, player(mode), player(rival), games);
 } else {
-  const skills = [0, 0.2, 0.4, 0.6, 0.8, 1];
-  let elo = NATIVE_MIN_ELO - (await match(engines, rated(NATIVE_MIN_ELO), sampled(1), games));
-  console.log(`  => skill 1.00 is about ${elo.toFixed(0)}`);
-  for (let i = skills.length - 1; i > 0; i--) {
-    elo -= await match(engines, sampled(skills[i]), sampled(skills[i - 1]), games);
-    console.log(`  => skill ${skills[i - 1].toFixed(2)} is about ${elo.toFixed(0)}`);
-  }
+  const levels = ANCHORS.map(([elo]) => rated(elo));
+  for (let i = 1; i < levels.length; i++) await match(engines, levels[i], levels[i - 1], games);
 }
 for (const engine of engines) engine.dispose();
 process.exit(0);
