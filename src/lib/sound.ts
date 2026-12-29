@@ -1,3 +1,5 @@
+import type { Outcome } from './types.ts';
+
 let context: AudioContext | null = null;
 let enabled = true;
 
@@ -24,20 +26,34 @@ function knock(at: number, pitch: number, volume: number) {
   tone(at, pitch * 1.5, pitch, 0.09, volume, 'sine');
 }
 
-function tone(at: number, from: number, to: number, duration: number, volume: number, type: OscillatorType) {
+function tone(
+  at: number,
+  from: number,
+  to: number,
+  duration: number,
+  volume: number,
+  type: OscillatorType,
+  attack = 0.004,
+) {
   if (!context) return;
   const oscillator = new OscillatorNode(context, { type, frequency: from });
   const gain = new GainNode(context, { gain: 0 });
   oscillator.frequency.exponentialRampToValueAtTime(to, at + duration);
   gain.gain.setValueAtTime(0, at);
-  gain.gain.linearRampToValueAtTime(volume, at + 0.004);
+  gain.gain.linearRampToValueAtTime(volume, at + attack);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
   oscillator.connect(gain).connect(context.destination);
   oscillator.start(at);
   oscillator.stop(at + duration + 0.02);
 }
 
-export type Sound = 'move' | 'capture' | 'check' | 'end' | 'low-time';
+/** A soft bell: the note with a quiet octave above it that fades first. */
+function bell(at: number, pitch: number, duration: number, volume: number) {
+  tone(at, pitch, pitch * 0.999, duration, volume, 'sine', 0.012);
+  tone(at, pitch * 2, pitch * 1.998, duration * 0.55, volume * 0.28, 'sine', 0.008);
+}
+
+export type Sound = 'move' | 'capture' | 'check' | 'low-time' | Outcome;
 
 export function play(sound: Sound) {
   if (!enabled || context?.state !== 'running') return;
@@ -51,9 +67,19 @@ export function play(sound: Sound) {
     case 'check':
       knock(now, 200, 0.3);
       return tone(now + 0.03, 740, 735, 0.2, 0.08, 'triangle');
-    case 'end':
-      tone(now, 392, 391, 0.4, 0.1, 'triangle');
-      return tone(now + 0.14, 523, 522, 0.6, 0.1, 'triangle');
+    case 'win':
+      // C major, rolled upwards.
+      [261.63, 329.63, 392, 523.25].forEach((pitch, i) => bell(now + i * 0.095, pitch, 1.5 - i * 0.08, 0.1));
+      return;
+    case 'loss':
+      // A minor, falling onto a low thud.
+      [329.63, 261.63].forEach((pitch, i) => bell(now + i * 0.17, pitch, 0.9, 0.085));
+      tone(now + 0.34, 92, 52, 0.5, 0.3, 'sine', 0.008);
+      [110, 164.81, 220].forEach((pitch) => bell(now + 0.34, pitch, 1.6, 0.065));
+      return;
+    case 'draw':
+      bell(now, 440, 0.8, 0.09);
+      return bell(now + 0.2, 329.63, 1.1, 0.09);
     case 'low-time':
       return tone(now, 880, 878, 0.12, 0.08, 'triangle');
     default: {

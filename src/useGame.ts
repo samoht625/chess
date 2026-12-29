@@ -5,6 +5,7 @@ import type { Engine } from './engine/engine.ts';
 import { bookMove } from './engine/openings.ts';
 import { chooseMove } from './engine/opponent.ts';
 import { canMate, other, parseUci, toUci } from './lib/chess.ts';
+import type { Ending } from './lib/ending.ts';
 import { play, soundFor } from './lib/sound.ts';
 import type { ActiveGame, Color, EndReason, Outcome } from './lib/types.ts';
 
@@ -38,6 +39,7 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
   const [game, setGame] = useState(initial);
   const [turnStart, setTurnStart] = useState(() => Date.now());
   const [drawOffer, setDrawOffer] = useState<'idle' | 'declined'>('idle');
+  const [ending, setEnding] = useState<Ending | null>(null);
   const over = useRef(false);
   const opponentScore = useRef<number | null>(null);
   const latest = useRef({ game, turnStart, onChange, onFinish });
@@ -49,7 +51,9 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
   const finish = useCallback((final: ActiveGame, outcome: Outcome, reason: EndReason) => {
     if (over.current) return;
     over.current = true;
-    play('end');
+    // Keep the final clocks on screen.
+    setGame(final);
+    setEnding({ outcome, reason });
     latest.current.onFinish(final, outcome, reason);
   }, []);
 
@@ -59,6 +63,13 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
     const side: Color = current.moves.length % 2 ? 'b' : 'w';
     return current.clocks[side] - (Date.now() - since);
   }, []);
+
+  /** The game as it stands, with the running clock stopped. */
+  const stopped = useCallback((): ActiveGame => {
+    const { game: current } = latest.current;
+    const side: Color = current.moves.length % 2 ? 'b' : 'w';
+    return { ...current, clocks: { ...current.clocks, [side]: Math.max(0, remaining()) } };
+  }, [remaining]);
 
   const flag = useCallback(() => {
     const { game: current } = latest.current;
@@ -101,8 +112,9 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
   );
 
   useEffect(() => {
-    if (userTurn) return;
+    if (userTurn || ending) return;
     let cancelled = false;
+    let searching = false;
     const started = Date.now();
     const think = async () => {
       const { moves, elo } = latest.current.game;
@@ -113,12 +125,14 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
       );
       let uci = book ? toUci(new Chess(chess.fen()).move(book)) : null;
       if (!uci) {
+        searching = true;
         const choice = await chooseMove(
           engine,
           moves.map((move) => move.uci),
           elo,
           remaining(),
         );
+        searching = false;
         if (cancelled) return;
         opponentScore.current = choice?.score ?? null;
         uci = choice?.uci ?? chess.moves({ verbose: true }).map(toUci)[0];
@@ -135,11 +149,13 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
     });
     return () => {
       cancelled = true;
-      engine.stop();
+      // The engine may already be analysing the finished game.
+      if (searching) engine.stop();
     };
-  }, [userTurn, game.id, engine, chess, commit, remaining]);
+  }, [userTurn, ending, game.id, engine, chess, commit, remaining]);
 
   useEffect(() => {
+    if (ending) return;
     const check = () => {
       if (!over.current && remaining() <= 0) flag();
     };
@@ -151,7 +167,7 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
       clearTimeout(warning);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [turnStart, userTurn, flag, remaining]);
+  }, [turnStart, userTurn, ending, flag, remaining]);
 
   // Save the running clock too, in case iOS drops the tab.
   useEffect(() => {
@@ -167,7 +183,7 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
 
   const destinations = useMemo(() => {
     const map = new Map<Square, Destination[]>();
-    if (!userTurn) return map;
+    if (!userTurn || ending) return map;
     for (const move of chess.moves({ verbose: true })) {
       const list = map.get(move.from) ?? [];
       if (!list.some(({ to }) => to === move.to)) {
@@ -177,16 +193,16 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
     }
     return map;
     // `game.moves` is what changes the position inside the mutable chess instance.
-  }, [chess, userTurn, game.moves]);
+  }, [chess, userTurn, ending, game.moves]);
 
-  const resign = useCallback(() => finish(latest.current.game, 'loss', 'resignation'), [finish]);
+  const resign = useCallback(() => finish(stopped(), 'loss', 'resignation'), [finish, stopped]);
 
   const offerDraw = useCallback(() => {
     const { game: current } = latest.current;
     const score = opponentScore.current;
-    if (current.moves.length >= DRAW_MIN_PLIES && score !== null && score <= 10) finish(current, 'draw', 'agreement');
+    if (current.moves.length >= DRAW_MIN_PLIES && score !== null && score <= 10) finish(stopped(), 'draw', 'agreement');
     else setDrawOffer('declined');
-  }, [finish]);
+  }, [finish, stopped]);
 
-  return { game, turn, userTurn, turnStart, destinations, commit, resign, offerDraw, drawOffer };
+  return { game, ending, turn, userTurn, turnStart, destinations, commit, resign, offerDraw, drawOffer };
 }

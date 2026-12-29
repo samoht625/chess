@@ -3,14 +3,19 @@ import { Game } from './components/Game.tsx';
 import { Review } from './components/Review.tsx';
 import { Setup } from './components/Setup.tsx';
 import { createEngine } from './engine/browser.ts';
+import { other } from './lib/chess.ts';
 import { updateRating } from './lib/rating.ts';
 import { setSoundEnabled, unlockSound } from './lib/sound.ts';
 import { load, type Saved, save } from './lib/storage.ts';
 import { extendStreak } from './lib/streak.ts';
 import type { ActiveGame, Color, EndReason, GameRecord, Outcome, Review as ReviewData } from './lib/types.ts';
+import { useAnalysis } from './useAnalysis.ts';
 import { newGame } from './useGame.ts';
 
-type Screen = { kind: 'setup' } | { kind: 'game'; initial: ActiveGame } | { kind: 'review'; id: string };
+type Screen =
+  | { kind: 'setup' }
+  | { kind: 'game'; initial: ActiveGame; finished?: { streakExtended: boolean } }
+  | { kind: 'review'; id: string };
 
 // Created at module load so Stockfish is compiled and ready before the first game.
 const engine = createEngine();
@@ -40,14 +45,23 @@ export function App() {
     };
   }, []);
 
+  const reviewed = useCallback(
+    (id: string, review: ReviewData) =>
+      update({ games: latest.current.games.map((game) => (game.id === id ? { ...game, review } : game)) }),
+    [update],
+  );
+
+  const { analysis, analyze, cancel } = useAnalysis(engine, reviewed);
+
   const start = useCallback(
     (color: Color, elo: number) => {
       const game = newGame(color, elo);
+      cancel();
       engine.newGame();
       update({ active: game });
       setScreen({ kind: 'game', initial: game });
     },
-    [update],
+    [update, cancel],
   );
 
   const finish = useCallback(
@@ -65,38 +79,53 @@ export function App() {
         ratingBefore: rating,
         ratingAfter: updateRating(rating, game.elo, outcome),
       };
+      const extended = extendStreak(streak, now);
       update({
         rating: record.ratingAfter,
         games: [record, ...games],
-        streak: extendStreak(streak, now),
+        streak: extended,
         active: null,
       });
-      setScreen({ kind: 'review', id: record.id });
+      setScreen((current) =>
+        current.kind === 'game' ? { ...current, finished: { streakExtended: extended !== streak } } : current,
+      );
+      analyze(record);
     },
-    [update],
-  );
-
-  const reviewed = useCallback(
-    (id: string, review: ReviewData) =>
-      update({ games: latest.current.games.map((game) => (game.id === id ? { ...game, review } : game)) }),
-    [update],
+    [update, analyze],
   );
 
   const onChange = useCallback((game: ActiveGame) => update({ active: game }), [update]);
   const onSound = useCallback((sound: boolean) => update({ sound }), [update]);
   const toSetup = useCallback(() => setScreen({ kind: 'setup' }), []);
 
+  const rematch = (record: GameRecord) => start(other(record.color), record.elo);
+
   if (screen.kind === 'game') {
+    const { initial, finished } = screen;
+    const record = finished && saved.games.find((game) => game.id === initial.id);
     return (
       <Game
-        key={screen.initial.id}
-        initial={screen.initial}
+        key={initial.id}
+        initial={initial}
         engine={engine}
         rating={saved.rating}
         sound={saved.sound}
         onSound={onSound}
         onChange={onChange}
         onFinish={finish}
+        result={
+          record
+            ? {
+                record,
+                streak: saved.streak,
+                streakExtended: finished.streakExtended,
+                analysis: analysis?.id === record.id ? analysis : null,
+              }
+            : null
+        }
+        onReview={() => setScreen({ kind: 'review', id: initial.id })}
+        onRematch={() => record && rematch(record)}
+        onNewGame={toSetup}
       />
     );
   }
@@ -107,9 +136,9 @@ export function App() {
         key={record.id}
         record={record}
         streak={saved.streak}
-        engine={engine}
-        onReviewed={reviewed}
-        onRematch={() => start(record.color === 'w' ? 'b' : 'w', record.elo)}
+        analysis={analysis?.id === record.id ? analysis : null}
+        onAnalyze={analyze}
+        onRematch={() => rematch(record)}
         onExit={toSetup}
       />
     );

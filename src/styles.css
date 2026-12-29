@@ -335,6 +335,80 @@ h2 {
   background: var(--best);
 }
 
+.mark .emblem-icon {
+  width: 68%;
+  height: 68%;
+}
+
+.emblem-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.emblem-crown,
+.emblem-flag {
+  fill: currentColor;
+}
+
+/* ---------- The end of a game on the board ---------- */
+
+/* GLIDE_MS in src/lib/ending.ts waits for this. */
+.board.final .piece:not(.instant) {
+  transition: transform 380ms cubic-bezier(0.3, 0.05, 0.2, 1);
+}
+
+.mated {
+  --tone: #c63d26;
+}
+.winner {
+  --tone: #b8860f;
+}
+.fallen {
+  --tone: #4b524c;
+}
+.king-badge.draw {
+  --tone: #9c7430;
+}
+.king-ring.draw {
+  --tone: #cfa356;
+}
+
+.king-ring::before {
+  content: '';
+  position: absolute;
+  inset: 3%;
+  border-radius: 16%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--tone) 62%, transparent), color-mix(in srgb, var(--tone) 24%, transparent) 72%);
+  box-shadow: inset 0 0 0 calc(var(--board) / 8 * 0.045) var(--tone), 0 0 calc(var(--board) / 8 * 0.26) color-mix(in srgb, var(--tone) 75%, transparent);
+  animation: ring-in 360ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards, ring-pulse 1300ms ease-in-out 420ms 3;
+}
+
+.king-ring.winner::before {
+  --tone: #f0bd3a;
+}
+
+.mark.king-badge {
+  background: var(--tone);
+  animation: pop 320ms cubic-bezier(0.3, 1.3, 0.5, 1) 140ms both;
+}
+
+@keyframes ring-in {
+  from {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+@keyframes ring-pulse {
+  50% {
+    opacity: 0.55;
+    transform: scale(0.95);
+  }
+}
+
 .promotion {
   position: absolute;
   inset: 0;
@@ -1232,6 +1306,252 @@ input[type='range']::-moz-range-thumb {
   --tag: var(--inaccuracy);
 }
 
+/* ---------- Game over ---------- */
+
+.game {
+  position: relative;
+}
+
+.game > .area-top,
+.game > .area-bottom,
+.game > .area-moves,
+.game > .area-actions {
+  transition: opacity 320ms ease, visibility 320ms;
+}
+
+.game > .area-actions.hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.over-peek {
+  grid-template-columns: 1fr 3fr;
+}
+
+.actions .show-result {
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.game-over {
+  --glow: #cbb45c;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px;
+  background: radial-gradient(120% 90% at 0 0, color-mix(in srgb, var(--glow) 20%, transparent), transparent 70%) var(--surface);
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--glow) 26%, var(--line));
+  transition: opacity 260ms ease, transform 380ms cubic-bezier(0.2, 0.8, 0.25, 1), visibility 260ms;
+  animation: rise 560ms cubic-bezier(0.2, 0.8, 0.25, 1) backwards;
+}
+
+.game-over.loss {
+  --glow: #a9523f;
+}
+
+.game-over.draw {
+  --glow: #a3906a;
+}
+
+.game-over.away {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(20px);
+}
+
+/* No clicks on the way in: one meant for the board could land on a button. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.985);
+    pointer-events: none;
+  }
+}
+
+.game > .game-over {
+  grid-row: 2 / 4;
+}
+
+/* Where the board has no room to spare for moves, the card takes their place. */
+.showing-result > .area-moves {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.over-head {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.over-emblem {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  color: color-mix(in srgb, var(--glow) 55%, var(--cream));
+  background: color-mix(in srgb, var(--glow) 26%, transparent);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--glow) 65%, transparent);
+}
+
+.over-emblem .emblem-icon {
+  width: 25px;
+  height: 25px;
+}
+
+.over-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.over-text h2 {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  outline: none;
+}
+
+.over-text p {
+  font-size: 14px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.dismiss {
+  flex: none;
+  align-self: flex-start;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+  white-space: nowrap;
+  border-radius: 17px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.over-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.over-rating {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 19px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.over-rating strong {
+  font-size: 38px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.over-rating em {
+  align-self: center;
+  padding: 3px 9px;
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--outcome);
+  background: color-mix(in srgb, var(--outcome) 16%, transparent);
+  border-radius: 7px;
+  animation: pop 320ms cubic-bezier(0.3, 1.3, 0.5, 1) 1000ms backwards;
+}
+
+.game-over .streak {
+  height: 32px;
+  padding: 0 12px 0 11px;
+  background: var(--surface-2);
+  border-radius: 16px;
+}
+
+.game-over .streak.extended {
+  background: color-mix(in srgb, #eba75a 17%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #eba75a 45%, transparent);
+}
+
+.game-over .streak.extended strong {
+  color: #f6d3a5;
+}
+
+.game-over .streak.extended .icon {
+  animation: pop 420ms cubic-bezier(0.3, 1.5, 0.5, 1) 1150ms backwards;
+}
+
+.over-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.over-actions .secondary {
+  height: 46px;
+  font-size: 14.5px;
+}
+
+.review-button {
+  position: relative;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 52px;
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.review-button.pending {
+  justify-content: space-between;
+}
+
+.review-button > :not(.review-progress) {
+  position: relative;
+}
+
+.review-button .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.review-progress {
+  position: absolute;
+  inset: 0;
+  background: rgb(255 255 255 / 0.2);
+  transform-origin: left;
+  transition: transform 200ms linear;
+}
+
+.review-status {
+  font-size: 13.5px;
+  font-weight: 500;
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+
+.screen.review {
+  animation: fade 280ms ease-out;
+}
+
 /* ---------- Mistake walkthrough ---------- */
 
 .stepper {
@@ -1639,8 +1959,48 @@ input[type='range']::-moz-range-thumb {
   }
 
 
+  /* The moves stay in view above the card and make room as it arrives. */
+  .game > .game-over {
+    align-self: end;
+    gap: 22px;
+    padding: 22px;
+    /* Let the moves clear the space first. */
+    animation-delay: 120ms;
+  }
+
+  .game > .area-moves {
+    transition: margin-bottom 560ms cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+
+  .showing-result > .area-moves {
+    margin-bottom: calc(var(--card-height) - 46px);
+    opacity: 1;
+    visibility: visible;
+  }
+
   .graph {
     height: clamp(72px, 15vh, 200px);
+  }
+}
+
+/* ---------- Result beside the board, without the moves: the rating fills the card ---------- */
+
+@media (min-height: 541px) and (max-width: 1099px) and (min-aspect-ratio: 1/1) {
+  .over-stats {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+  .over-rating {
+    gap: 12px;
+    font-size: 26px;
+  }
+  .over-rating strong {
+    font-size: 68px;
+    line-height: 1;
+  }
+  .over-rating em {
+    font-size: 20px;
   }
 }
 
@@ -1700,6 +2060,14 @@ input[type='range']::-moz-range-thumb {
   .actions button,
   .transport button {
     height: 38px;
+  }
+  .game > .game-over {
+    grid-row: 1 / -1;
+  }
+  .showing-result > .area-top,
+  .showing-result > .area-bottom {
+    opacity: 0;
+    visibility: hidden;
   }
   .actions span,
   .area-graph {
@@ -1790,6 +2158,49 @@ input[type='range']::-moz-range-thumb {
   .clock {
     font-size: 25px;
     line-height: 40px;
+  }
+
+  /* The card comes up from the bottom, and the board steps back to stay whole above it. */
+  .game > .game-over {
+    grid-row: 1 / -1;
+    align-self: end;
+    justify-self: center;
+    gap: 14px;
+    width: min(100% - 24px, 520px);
+    padding: 16px;
+  }
+
+  .game > .area-board {
+    transform-origin: top;
+    transition: transform 560ms cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+
+  .game .board {
+    transition: border-radius 560ms ease;
+  }
+
+  .showing-result > .area-board {
+    transform: translateY(var(--board-shift)) scale(var(--board-scale));
+    cursor: pointer;
+  }
+
+  .showing-result .board {
+    border-radius: 6px;
+  }
+
+  .showing-result > .area-top,
+  .showing-result > .area-bottom,
+  .showing-result > .area-actions {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .over-text h2 {
+    font-size: 23px;
+  }
+
+  .over-rating strong {
+    font-size: 32px;
   }
 
   .area-moves {
@@ -2042,6 +2453,23 @@ input[type='range']::-moz-range-thumb {
   .review {
     --rest: 352px;
   }
+  .game > .game-over {
+    gap: 11px;
+    padding: 13px 14px 14px;
+  }
+  .over-emblem {
+    width: 40px;
+    height: 40px;
+  }
+  .over-rating strong {
+    font-size: 28px;
+  }
+  .review-button {
+    height: 46px;
+  }
+  .over-actions .secondary {
+    height: 40px;
+  }
   .result-text p,
   .rating-change > span {
     display: none;
@@ -2066,6 +2494,7 @@ input[type='range']::-moz-range-thumb {
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-delay: 0s !important;
     transition-duration: 1ms !important;
   }
 }

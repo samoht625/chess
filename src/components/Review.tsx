@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createEngine } from '../engine/browser.ts';
-import type { Engine } from '../engine/engine.ts';
 import { parseUci, START_FEN } from '../lib/chess.ts';
+import { reasonText } from '../lib/ending.ts';
 import { signed } from '../lib/rating.ts';
 import { play, soundFor } from '../lib/sound.ts';
 import type { Streak } from '../lib/streak.ts';
-import type { EndReason, GameRecord, Outcome, Review as ReviewData, Tag } from '../lib/types.ts';
+import type { GameRecord, Outcome, Tag } from '../lib/types.ts';
+import type { Analysis } from '../useAnalysis.ts';
 import { PORTRAIT, useMedia } from '../useMedia.ts';
-import { analyzeGame } from '../review/analyze.ts';
 import { buildWalkthrough, type Mode, moveNumber } from '../review/walkthrough.ts';
 import { type Arrow, Board, type Mark } from './Board.tsx';
 import { EvalGraph } from './EvalGraph.tsx';
@@ -27,8 +26,9 @@ type View = { kind: 'game'; count: number } | { kind: 'mistake'; index: number; 
 interface Props {
   record: GameRecord;
   streak: Streak;
-  engine: Engine;
-  onReviewed: (id: string, review: ReviewData) => void;
+  /** The analysis of this game, when one has run since the page loaded. */
+  analysis: Analysis | null;
+  onAnalyze: (record: GameRecord) => void;
   onRematch: () => void;
   onExit: () => void;
 }
@@ -37,30 +37,8 @@ const HEADLINE: Record<Outcome, string> = { win: 'You won', loss: 'You lost', dr
 const MARK: Record<Tag, string> = { Blunder: '??', Mistake: '?', 'Missed Win': '?', Inaccuracy: '?!' };
 const openMistake = (index: number): View => ({ kind: 'mistake', index, mode: 'why', step: 0 });
 
-function reasonText(outcome: Outcome, reason: EndReason): string {
-  switch (reason) {
-    case 'timeout':
-      return outcome === 'win' ? 'opponent ran out of time' : 'out of time';
-    case 'checkmate':
-    case 'resignation':
-    case 'stalemate':
-    case 'repetition':
-    case 'fifty-move rule':
-    case 'insufficient material':
-    case 'agreement':
-      return `by ${reason}`;
-    default: {
-      const unknown: never = reason;
-      return unknown;
-    }
-  }
-}
-
-export function Review({ record, streak, engine, onReviewed, onRematch, onExit }: Props) {
+export function Review({ record, streak, analysis, onAnalyze, onRematch, onExit }: Props) {
   const { moves, color, review } = record;
-  const [progress, setProgress] = useState(0);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const [view, setView] = useState<View>(() =>
     review?.moments.length ? openMistake(0) : { kind: 'game', count: moves.length },
   );
@@ -69,38 +47,16 @@ export function Review({ record, streak, engine, onReviewed, onRematch, onExit }
 
   const portrait = useMedia(PORTRAIT);
 
-  const needsReview = !review;
+  // The analysis usually started when the game ended, and then this leaves it running.
   useEffect(() => {
-    if (!needsReview) return;
-    let cancelled = false;
-    // A second worker halves the wait and is released as soon as the analysis ends.
-    const helper = (navigator.hardwareConcurrency ?? 2) > 2 ? createEngine() : null;
-    setFailed(false);
-    analyzeGame(
-      record,
-      helper ? [engine, helper] : [engine],
-      (fraction) => !cancelled && setProgress(fraction),
-      () => cancelled,
-    )
-      .then((result) => {
-        if (cancelled || !result) return;
-        onReviewed(record.id, result);
-        if (result.moments.length) {
-          setView((current) => (current.kind === 'game' && current.count === moves.length ? openMistake(0) : current));
-        }
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        console.error('Analysis failed', error);
-        setFailed(true);
-      })
-      .finally(() => helper?.dispose());
-    return () => {
-      cancelled = true;
-      engine.stop();
-    };
-    // The record is fixed for this screen apart from the review this effect adds.
-  }, [needsReview, attempt, record.id, engine]);
+    if (!review && !analysis?.failed) onAnalyze(record);
+    // The record is fixed for this screen apart from the review it waits for.
+  }, []);
+
+  useEffect(() => {
+    if (!review?.moments.length) return;
+    setView((current) => (current.kind === 'game' && current.count === moves.length ? openMistake(0) : current));
+  }, [review, moves.length]);
 
   const moments = review?.moments ?? [];
   const selected = view.kind === 'mistake' ? view.index : null;
@@ -226,7 +182,7 @@ export function Review({ record, streak, engine, onReviewed, onRematch, onExit }
         <div className="result-text">
           <h1>{HEADLINE[record.outcome]}</h1>
           <p>
-            {reasonText(record.outcome, record.reason)}
+            {reasonText(record.reason)}
             <span className="versus-rating"> vs {record.elo}</span>
           </p>
         </div>
@@ -291,10 +247,10 @@ export function Review({ record, streak, engine, onReviewed, onRematch, onExit }
         </MistakeCard>
       ) : (
         <section className="area-feedback browse">
-          {failed ? (
+          {analysis?.failed && !review ? (
             <div className="analysing">
               <p>The analysis stopped before it finished.</p>
-              <button type="button" className="secondary" onClick={() => setAttempt(attempt + 1)}>
+              <button type="button" className="secondary" onClick={() => onAnalyze(record)}>
                 Try again
               </button>
             </div>
@@ -302,7 +258,7 @@ export function Review({ record, streak, engine, onReviewed, onRematch, onExit }
             <div className="analysing" role="status">
               <p>Finding your biggest mistakes</p>
               <div className="progress">
-                <span style={{ transform: `scaleX(${progress})` }} />
+                <span style={{ transform: `scaleX(${analysis?.progress ?? 0})` }} />
               </div>
             </div>
           ) : moments.length === 0 ? (

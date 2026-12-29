@@ -15,17 +15,19 @@ export const MoveList = memo(function MoveList({ moves, current, onSelect, tags 
   const ref = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const list = ref.current;
-    const active = list?.querySelector<HTMLElement>('[aria-current]');
     if (!list) return;
-    if (!active) {
-      list.scrollTo({ top: 0, left: 0 });
-      return;
-    }
-    // scrollIntoView would also scroll the page, so move only the list.
-    list.scrollTo({
-      top: active.offsetTop - list.clientHeight / 2 + active.offsetHeight / 2,
-      left: active.offsetLeft - list.clientWidth / 2 + active.offsetWidth / 2,
-    });
+    const reveal = () => {
+      const active = list.querySelector<HTMLElement>('[aria-current]');
+      // scrollIntoView would also scroll the page, so move only the list.
+      list.scrollTo({
+        top: active ? active.offsetTop - list.clientHeight / 2 + active.offsetHeight / 2 : 0,
+        left: active ? active.offsetLeft - list.clientWidth / 2 + active.offsetWidth / 2 : 0,
+      });
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
   }, [current, moves.length]);
 
   const rows = [];

@@ -66,8 +66,8 @@ function pick(chess) {
 
 async function playGame(page, { maxMoves, drag }) {
   for (let played = 0; ; played++) {
-    await page.waitForSelector('.game[data-turn=user], .review', { timeout: 30_000 });
-    if (await page.locator('.review').count()) return 'finished';
+    await page.waitForSelector('.game[data-turn=user], .game[data-turn=over]', { timeout: 30_000 });
+    if (await page.locator('.game[data-turn=over]').count()) return 'finished';
     if (played >= maxMoves) return 'stopped';
     const { active } = await saved(page);
     const chess = new Chess();
@@ -97,7 +97,7 @@ async function assertFits(page, label) {
     const { innerWidth: w, innerHeight: h } = window;
     const clipped = [
       ...document.querySelectorAll(
-        '.board, .player, .clock, .actions, .transport, .result-header, .next, .streak, .start, .stepper, .modes, .status, .forward',
+        '.board, .player, .clock, .game-over, .over-actions, .actions, .transport, .result-header, .next, .streak, .start, .stepper, .modes, .status, .forward',
       ),
     ]
       .map((element) => ({ name: element.className, rect: element.getBoundingClientRect() }))
@@ -139,7 +139,13 @@ try {
     await page.getByRole('button', { name: 'Confirm' }).click();
   }
   const started = Date.now();
-  await page.waitForSelector('[data-testid=mistake]', { timeout: 60_000 });
+  await page.waitForSelector('.king-badge');
+  await page.waitForSelector('.game-over');
+  await page.waitForTimeout(1500);
+  await assertFits(page, 'result');
+  await page.screenshot({ path: `${OUT}/result.png` });
+  await page.getByRole('button', { name: /^Review 3 mistakes/ }).click({ timeout: 60_000 });
+  await page.waitForSelector('[data-testid=mistake]');
   step(`game finished and was analysed in ${((Date.now() - started) / 1000).toFixed(1)} s`);
   const state = await saved(page);
   const [record] = state.games;
@@ -250,7 +256,7 @@ try {
   await late.getByRole('button', { name: 'Promote to knight' }).click();
   await late.waitForFunction(() => JSON.parse(localStorage.getItem('chess.v1')).active.moves.length === 10);
   assert.equal((await saved(late)).active.moves[8].san, 'axb8=N');
-  await late.waitForSelector('.review', { timeout: 15_000 });
+  await late.waitForSelector('.game-over.loss', { timeout: 15_000 });
   assert.equal((await saved(late)).games[0].reason, 'timeout');
   step('underpromotion, resume and flag fall');
 

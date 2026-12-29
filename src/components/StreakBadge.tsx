@@ -17,12 +17,19 @@ function useNow(): number {
   return now;
 }
 
-export function StreakBadge({ streak, compact = false }: { streak: Streak; compact?: boolean }) {
+interface Props {
+  streak: Streak;
+  compact?: boolean;
+  /** The game that just ended added a day. */
+  extended?: boolean;
+}
+
+export function StreakBadge({ streak, compact = false, extended = false }: Props) {
   const { count, best, state } = streakStatus(streak, useNow());
   if (compact && state === 'none') return null;
   const hint = { none: 'Finish a game today to start one', pending: 'Play today to keep it', secured: 'Done for today' }[state];
   return (
-    <div className={`streak ${state}${compact ? ' compact' : ''}`} data-testid="streak" title="Days run on Pacific Time">
+    <div className={`streak ${state}${compact ? ' compact' : ''}${extended ? ' extended' : ''}`} data-testid="streak" title="Days run on Pacific Time">
       <Icon name="flame" />
       <strong>{count ? `${count}-day streak` : 'No streak'}</strong>
       {!compact && <span>{hint}</span>}
