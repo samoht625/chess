@@ -21,6 +21,10 @@ interface Finding {
   lesson: string;
 }
 
+const LONGEST_SHOWN_MATE = 4;
+const LONGEST_SHOWN_SWING = 6;
+const QUIET_PLIES = 3;
+
 const list = (items: string[]) =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 
@@ -30,32 +34,46 @@ export function formatScore({ cp, mate }: Score): string {
   return `${pawns === '0.0' ? '' : cp > 0 ? '+' : '−'}${pawns}`;
 }
 
-function standing({ cp, mate }: Score): string {
-  if (mate !== null) return mate > 0 ? 'a forced win' : 'a forced loss';
-  if (cp >= 500) return 'completely winning';
-  if (cp >= 200) return 'winning';
-  if (cp >= 70) return 'better';
-  if (cp > -70) return 'level';
-  if (cp > -200) return 'worse';
-  if (cp > -500) return 'losing';
-  return 'lost';
-}
-
 function balance(fen: string, color: Color): number {
   return piecesOf(fen).reduce((sum, piece) => sum + VALUE[piece.type] * (piece.color === color ? 1 : -1), 0);
 }
 
-/** Material after a line, read once the captures have stopped. */
-function settledBalance(fen: string, steps: Step[], color: Color, plies: number): number {
-  let end = Math.min(steps.length, plies);
-  while (end < steps.length && (steps[end].move.captured || steps[end - 1]?.move.captured)) end++;
-  return balance(end ? steps[end - 1].fen : fen, color);
+/** Whether move `index` takes back on the square where the move before it captured. */
+const recaptures = (steps: Step[], index: number) =>
+  Boolean(steps[index]?.move.captured && steps[index - 1]?.move.captured && steps[index].move.to === steps[index - 1].move.to);
+
+interface Swing {
+  points: number;
+  /** Plies until that material has changed hands for good. */
+  plies: number;
 }
 
-/** Material won or lost over a line. Looks further only when the first few moves are quiet. */
-function materialChange(fen: string, steps: Step[], color: Color, base: number): number {
-  const soon = settledBalance(fen, steps, color, 5) - base;
-  return Math.abs(soon) >= 1 ? soon : settledBalance(fen, steps, color, 9) - base;
+/**
+ * Material won or lost over a line, read once the captures have stopped. Looks further only when it starts quietly.
+ * `lead` is the number of moves in front of the engine's own line.
+ */
+function materialSwing(fen: string, steps: Step[], color: Color, lead: number): Swing {
+  const base = balance(fen, color);
+  const after = steps.map((step) => balance(step.fen, color) - base);
+  const captures = (index: number) => Boolean(steps[index]?.move.captured);
+  let points = 0;
+  for (const horizon of [5, 7]) {
+    let end = Math.min(steps.length, lead + horizon);
+    while (captures(end)) end++;
+    points = after[end - 1] ?? 0;
+    if (Math.abs(points) >= 1) break;
+  }
+  const plies = after.findIndex((value, index) => value === points && !recaptures(steps, index + 1)) + 1;
+  // Too slow to replay is too slow to blame on this one move.
+  return plies > lead + LONGEST_SHOWN_SWING ? { points: 0, plies: 0 } : { points, plies };
+}
+
+/** Cut an engine line where it has made its point, so the replay ends on what the words describe. */
+function trimLine(steps: Step[], mate: number | null, needed: number): Step[] {
+  if (mate !== null && Math.abs(mate) <= LONGEST_SHOWN_MATE) return steps.slice(0, Math.ceil(Math.abs(mate)) * 2);
+  let end = needed;
+  while (recaptures(steps, end)) end++;
+  return steps.slice(0, end);
 }
 
 function materialWords(points: number): string {
@@ -97,18 +115,10 @@ function develops(move: Move): boolean {
   return (move.piece === 'n' || move.piece === 'b') && move.from[1] === (move.color === 'w' ? '1' : '8');
 }
 
-function describeLine(steps: Step[], count: number): string {
-  return steps
-    .slice(0, count)
-    .map((step) => step.san)
-    .join(' ');
-}
-
 /** What the engine's move achieves, as a verb phrase that follows the move. */
 function strength(
   input: Input,
   best: Step,
-  steps: Step[],
   threatened: Square | null,
   gain: number,
   reply: Step | undefined,
@@ -123,12 +133,12 @@ function strength(
   const previous = moves[ply - 1];
   if (move.captured) {
     const recapture = previous?.san.includes('x') && previous.uci.slice(2, 4) === move.to;
-    if (recapture) return `takes back on ${move.to} and keeps the material count even or better`;
+    if (recapture) return `takes back on ${move.to}`;
     if (gain >= VALUE[move.captured] - 0.5 && gain >= 1) return `simply wins the ${named(move.captured, move.to)}`;
   }
   const targets = forkTargets(best);
   if (targets.length > 1 && gain >= 1) return `forks the ${list(targets.slice(0, 3))}`;
-  if (gain >= 1) return `wins ${materialWords(gain)} by force: ${describeLine(steps, 5)}`;
+  if (gain >= 1) return `wins ${materialWords(gain)} by force`;
   if (isCastle(move)) return 'tucks the king away and brings the rook into play';
   if (threatened && move.from === threatened) return `moves the ${PIECE_NAME[move.piece]} out of danger`;
   if (threatened && new Chess(best.fen).attackers(threatened, color).includes(move.to)) {
@@ -143,12 +153,12 @@ function strength(
   if (move.san.includes('+')) return 'gains time with check';
   if (targets.length) return `attacks the ${list(targets.slice(0, 2))}`;
   if (reply && !reply.move.captured && new Chess(best.fen).attackers(reply.move.to, color).includes(move.to)) {
-    return `covers ${reply.move.to}, which takes the sting out of ${reply.san}`;
+    return `keeps the ${PIECE_NAME[reply.move.piece]} out of ${reply.move.to}`;
   }
   if (develops(move) && ply < 30) return `develops the ${PIECE_NAME[move.piece]} to an active square`;
   if (move.piece === 'p' && ['d4', 'e4', 'd5', 'e5'].includes(move.to) && ply < 30) return 'claims space in the centre';
   if (move.piece === 'k' && piecesOf(fen).length <= 12) return 'brings the king into the endgame';
-  return `was the strongest move, with ${describeLine(steps.slice(1), 2) || 'a steady position'} to follow`;
+  return 'keeps your position in better shape';
 }
 
 function diagnose(input: Input, played: Step, best: Step, replies: Step[], loss: number, gain: number): Finding {
@@ -165,7 +175,7 @@ function diagnose(input: Input, played: Step, best: Step, replies: Step[], loss:
     return {
       title: count === 1 ? 'Missed checkmate in one' : `Missed a mate in ${count}`,
       problem: `${played.san} let the king escape when the game could have ended here.`,
-      lesson: 'When the enemy king is short of squares, look at every check before anything else.',
+      lesson: 'When their king is short of squares, try every check first.',
     };
   }
   if (after.mate !== null && after.mate < 0 && !(before.mate !== null && before.mate < 0) && reply) {
@@ -176,8 +186,8 @@ function diagnose(input: Input, played: Step, best: Step, replies: Step[], loss:
       problem:
         count === 1
           ? `${played.san} overlooks ${reply.san}, which ${happened ? 'ended the game' : 'would have ended the game at once'}.`
-          : `After ${played.san}, ${reply.san} starts a forced mate in ${count}.`,
-      lesson: 'Before each move, check which checks your opponent will have next.',
+          : `${played.san} allows ${reply.san}, which starts a forced mate in ${count}.`,
+      lesson: 'Before you move, look for the checks it allows.',
     };
   }
 
@@ -191,9 +201,9 @@ function diagnose(input: Input, played: Step, best: Step, replies: Step[], loss:
       return {
         title: `Lost the ${PIECE_NAME[target]} on ${square}`,
         problem: played.move.captured
-          ? `${played.san} takes a ${PIECE_NAME[played.move.captured]}, but ${reply.san} takes back and you come out behind.`
+          ? `${played.san} takes a ${PIECE_NAME[played.move.captured]}, but ${reply.san} takes back and you end up ${materialWords(loss)} down.`
           : `${played.san} puts the ${PIECE_NAME[target]} where the ${taker} can take it${defended ? ', and the trade is bad for you' : ' for free'}.`,
-        lesson: 'Before you let go of a piece, count who attacks and who defends its new square.',
+        lesson: 'Count attackers and defenders of a square before you use it.',
       };
     }
     if (target && VALUE[target] >= 1) {
@@ -203,7 +213,7 @@ function diagnose(input: Input, played: Step, best: Step, replies: Step[], loss:
         return {
           title: `Left the ${PIECE_NAME[target]} on ${square} unguarded`,
           problem: `Your ${PIECE_NAME[played.move.piece]} was guarding the ${named(target, square)}. After ${played.san}, ${reply.san} wins ${materialWords(loss)}.`,
-          lesson: 'Before moving a piece, check what it is already protecting.',
+          lesson: 'Before you move a piece, check what it protects.',
         };
       }
       return {
@@ -211,21 +221,21 @@ function diagnose(input: Input, played: Step, best: Step, replies: Step[], loss:
         problem: wasAttacked
           ? `The ${named(target, square)} was already under attack. ${played.san} does not deal with it, and ${reply.san} wins ${materialWords(loss)}.`
           : `${played.san} lets the ${PIECE_NAME[reply.move.piece]} in: ${reply.san} takes the ${PIECE_NAME[target]} and wins ${materialWords(loss)}.`,
-        lesson: 'After every opponent move, ask what it attacks before you plan your own.',
+        lesson: 'After each opponent move, first ask what it attacks.',
       };
     }
     const targets = forkTargets(reply);
     if (targets.length > 1) {
       return {
         title: `Allowed a fork on ${square}`,
-        problem: `${played.san} allows ${reply.san}, which hits your ${list(targets.slice(0, 3))} at the same time and wins ${materialWords(loss)}.`,
-        lesson: `Watch the squares where one enemy ${PIECE_NAME[reply.move.piece]} could hit two of your pieces.`,
+        problem: `${played.san} allows ${reply.san}, which hits your ${list(targets.slice(0, 3))} at once and wins ${materialWords(loss)}.`,
+        lesson: `Watch for squares where a ${PIECE_NAME[reply.move.piece]} could hit two of your pieces.`,
       };
     }
     return {
       title: `Lost ${materialWords(loss)} by force`,
-      problem: `After ${played.san}, the line ${describeLine(replies, 4)} costs you ${materialWords(loss)}.`,
-      lesson: 'Follow each forcing line (checks, captures, threats) one move further than feels needed.',
+      problem: `${played.san} allows ${reply.san}, and the moves that follow cost you ${materialWords(loss)}.`,
+      lesson: 'Follow checks and captures one move further than feels needed.',
     };
   }
 
@@ -235,27 +245,27 @@ function diagnose(input: Input, played: Step, best: Step, replies: Step[], loss:
       return {
         title: `Missed the recapture on ${best.move.to}`,
         problem: `Your opponent had just captured on ${best.move.to}. ${played.san} leaves that piece there.`,
-        lesson: 'When something of yours is taken, look at the recapture first.',
+        lesson: 'When something is taken, look at the recapture first.',
       };
     }
     if (target && gain >= VALUE[target] - 0.5) {
       return {
         title: `Missed a free ${PIECE_NAME[target]}`,
         problem: `The ${named(target, best.move.to)} was there to be taken, and ${played.san} walks past it.`,
-        lesson: 'Scan for undefended enemy pieces at the start of every turn.',
+        lesson: 'Start every turn by scanning for undefended enemy pieces.',
       };
     }
     if (forkTargets(best).length > 1) {
       return {
         title: `Missed a ${PIECE_NAME[best.move.piece]} fork`,
         problem: `${played.san} passes up a double attack that was already on the board.`,
-        lesson: 'Loose pieces invite double attacks. Note which ones are undefended, then look for a move that hits two.',
+        lesson: 'Spot undefended pieces, then look for a move that hits two.',
       };
     }
     return {
       title: `Missed a way to win ${materialWords(gain)}`,
       problem: `${played.san} passes up a forcing sequence.`,
-      lesson: 'Look at checks, captures and threats first, in that order, before quiet moves.',
+      lesson: 'Look at checks, captures and threats before quiet moves.',
     };
   }
 
@@ -269,45 +279,47 @@ function diagnose(input: Input, played: Step, best: Step, replies: Step[], loss:
   if (loosensKing(played.move, fen)) {
     return {
       title: 'Weakened your king’s cover',
-      problem: `${played.san} moves a pawn that was sheltering your king, and pawns cannot go back.`,
-      lesson: 'Leave the pawns in front of your king alone unless you have a concrete reason.',
+      problem: `${played.san} moves a pawn that was sheltering your king.`,
+      lesson: 'Leave the pawns in front of your king where they are.',
     };
   }
   if (ply < 24 && develops(best.move) && !develops(played.move)) {
     return {
       title: 'Fell behind in development',
       problem: `${played.san} spends a move while your ${PIECE_NAME[best.move.piece]} on ${best.move.from} still has not moved.`,
-      lesson: 'In the opening, bring out a new piece with each move unless there is a tactic.',
+      lesson: 'In the opening, bring out a new piece with each move.',
     };
   }
   if (played.move.captured && !best.move.captured) {
     return {
       title: `Traded on ${played.move.to} too soon`,
       problem: `${played.san} releases the tension and hands your opponent the easier game.`,
-      lesson: 'You do not have to capture just because you can. Ask who gains from the trade.',
+      lesson: 'Before you capture, ask who gains from the trade.',
     };
   }
   if (reply?.san.includes('+')) {
     return {
       title: 'Gave your opponent a useful check',
       problem: `${played.san} allows ${reply.san}, which drives your king and takes over the initiative.`,
-      lesson: 'Before each move, check which checks your opponent will have next.',
+      lesson: 'Before you move, look for the checks it allows.',
     };
   }
   const hit = reply ? forkTargets(reply) : [];
   if (reply && hit.length && input.drop >= 5) {
     return {
       title: `Ran into ${reply.san}`,
-      problem: `${played.san} allows ${reply.san}, which attacks your ${list(hit.slice(0, 2))} and gains time. Play goes on ${describeLine(replies.slice(1), 3)}, with your opponent setting the pace.`,
-      lesson: 'Before you settle on a square, check whether a pawn or minor piece can chase you off it.',
+      problem: `${played.san} allows ${reply.san}, which attacks your ${list(hit.slice(0, 2))} and gains time.`,
+      lesson: 'Before you pick a square, check what can chase you off it.',
     };
   }
   return {
     title: ply < 24 ? 'Lost ground in the opening' : endgame ? 'Slipped in the endgame' : 'Let the position drift',
-    problem: `${played.san} does little against your opponent’s plan${reply ? `: ${describeLine(replies, 3)}` : ''}.`,
+    problem: reply
+      ? `${played.san} lets your opponent improve with ${reply.san}.`
+      : `${played.san} gives away part of your advantage.`,
     lesson: endgame
-      ? 'In endgames, activate the king and push passed pawns before anything else.'
-      : 'With no tactics on the board, find your least active piece and improve it.',
+      ? 'In endgames, activate the king and push passed pawns.'
+      : 'With no tactics around, improve your least active piece.',
   };
 }
 
@@ -321,43 +333,42 @@ function tagFor({ before, after, drop }: Input): Tag {
   return 'Inaccuracy';
 }
 
+/** The replay goes on to the opponent's answer, so the words have to name it too. */
+function withReply(problem: string, reply: Step | undefined, loss: number): string {
+  if (!reply || problem.includes(reply.san)) return problem;
+  const { captured } = reply.move;
+  return captured && loss >= 1
+    ? `${problem} Worse, ${reply.san} takes your ${PIECE_NAME[captured]}.`
+    : `${problem} Your opponent’s best answer is ${reply.san}.`;
+}
+
 export function explain(input: Input): Moment {
-  const { color, moves, ply, fen, before, after, drop } = input;
-  const record = moves[ply];
+  const { color, moves, ply, fen, before, after } = input;
   const start = fen || START_FEN;
   const bestSteps = playLine(start, input.bestLine);
-  const [played] = playLine(start, [record.uci]);
-  const replies = playLine(played.fen, input.replyLine);
+  const [played, ...replies] = playLine(start, [moves[ply].uci, ...input.replyLine]);
   const best = bestSteps[0];
-  const base = balance(start, color);
-  const loss = -materialChange(played.fen, replies, color, base);
-  const gain = materialChange(start, bestSteps, color, base);
+  const lost = materialSwing(start, [played, ...replies], color, 1);
+  const won = materialSwing(start, bestSteps, color, 0);
+  const loss = -lost.points;
+  const gain = won.points;
   const finding = diagnose(input, played, best, replies, loss, gain);
   const captureTarget =
     loss >= 1 && replies[0]?.move.captured && replies[0].move.to !== played.move.to ? replies[0].move.to : null;
 
-  const sentences = [finding.problem, `${best.san} ${strength(input, best, bestSteps, captureTarget, gain, replies[0])}.`];
-  if (standing(before) !== standing(after)) {
-    sentences.push(`You went from ${standing(before)} (${formatScore(before)}) to ${standing(after)} (${formatScore(after)}).`);
-  }
-  if (record.spent < 4000 && record.clock > 120_000 && drop >= 8) {
-    const seconds = Math.max(1, Math.round(record.spent / 1000));
-    sentences.push(
-      `You took ${seconds} second${seconds === 1 ? '' : 's'} over it with ${Math.floor(record.clock / 60_000)} minutes left.`,
-    );
-  }
-
+  const refutation = trimLine(replies, after.mate, loss >= 1 ? Math.max(1, lost.plies - 1) : QUIET_PLIES);
+  const improvement = trimLine(bestSteps, before.mate, Math.max(QUIET_PLIES, gain >= 1 ? won.plies : 0));
   return {
     ply,
     tag: tagFor(input),
     title: finding.title,
-    body: sentences.join(' '),
+    problem: withReply(finding.problem, replies[0], loss),
+    solution: `${best.san} ${strength(input, best, captureTarget, gain, replies[0])}.`,
     lesson: finding.lesson,
     bestSan: best.san,
-    bestUci: best.uci,
     before,
     after,
-    bestLine: bestSteps.map((step) => step.uci),
-    refutation: replies[0]?.uci ?? null,
+    bestLine: improvement.map((step) => step.uci),
+    refutationLine: refutation.map((step) => step.uci),
   };
 }

@@ -1,6 +1,6 @@
 import { DEFAULT_RATING } from './rating.ts';
 import { NO_STREAK, type Streak } from './streak.ts';
-import type { ActiveGame, Color, GameRecord } from './types.ts';
+import { type ActiveGame, type Color, type GameRecord, REVIEW_VERSION } from './types.ts';
 
 const KEY = 'chess.v1';
 const MAX_GAMES = 40;
@@ -29,7 +29,11 @@ const DEFAULTS: Saved = {
 
 export function load(): Saved {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    const saved: Saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    const games = saved.games.map((game) =>
+      game.review && game.review.version !== REVIEW_VERSION ? { ...game, review: undefined } : game,
+    );
+    return { ...saved, games };
   } catch {
     return DEFAULTS;
   }

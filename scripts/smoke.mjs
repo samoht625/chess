@@ -97,14 +97,14 @@ async function assertFits(page, label) {
     const { innerWidth: w, innerHeight: h } = window;
     const clipped = [
       ...document.querySelectorAll(
-        '.board, .player, .clock, .actions, .transport, .result-header, .next, .streak, .start, .pills',
+        '.board, .player, .clock, .actions, .transport, .result-header, .next, .streak, .start, .stepper, .modes, .status, .forward',
       ),
     ]
       .map((element) => ({ name: element.className, rect: element.getBoundingClientRect() }))
       .filter(({ rect }) => rect.left < -1 || rect.top < -1 || rect.right > w + 1 || rect.bottom > h + 1)
       .map(({ name }) => name);
     const scrolls = document.documentElement.scrollWidth > w || document.documentElement.scrollHeight > h;
-    const crease = [...document.querySelectorAll('.board, .player, .area-moves, .feedback, .replay, .panel')]
+    const crease = [...document.querySelectorAll('.board, .player, .area-moves, .area-feedback, .panel')]
       .filter((element) => {
         const rect = element.getBoundingClientRect();
         return rect.width && rect.left < w / 2 - 1 && rect.right > w / 2 + 1;
@@ -134,24 +134,24 @@ try {
     await page.getByRole('button', { name: 'Confirm' }).click();
   }
   const started = Date.now();
-  await page.waitForSelector('[data-testid=feedback-card]', { timeout: 60_000 });
+  await page.waitForSelector('[data-testid=mistake]', { timeout: 60_000 });
   step(`game finished and was analysed in ${((Date.now() - started) / 1000).toFixed(1)} s`);
   const state = await saved(page);
   const [record] = state.games;
   console.log(
     `     ${record.outcome} by ${record.reason}, ${record.ratingBefore} → ${record.ratingAfter}, ${record.moves.length} plies`,
   );
-  for (const { tag, title, body, lesson } of record.review.moments)
-    console.log(`     [${tag}] ${title}\n       ${body}\n       ${lesson}`);
-  assert.equal(await page.locator('[data-testid=feedback-card]').count(), 3);
+  for (const { tag, title, problem, solution, lesson } of record.review.moments)
+    console.log(`     [${tag}] ${title}\n       ${problem}\n       ${solution}\n       ${lesson}`);
+  const plies = record.review.moments.map(({ ply }) => ply);
+  assert.deepEqual(plies, [...plies].sort((a, b) => a - b));
+  assert.equal(await page.locator('.pills button').count(), 3);
   assert.notEqual(record.ratingAfter, record.ratingBefore);
   assert.equal(state.streak.count, 1);
   assert.match(await page.locator('[data-testid=streak]').innerText(), /1-day streak/);
-  step('three feedback cards, rating change and streak shown');
+  step('three mistakes in game order, rating change and streak shown');
 
-  assert.equal(await page.locator('[data-arrow]').count(), 2);
-  await page.waitForTimeout(900);
-  await assertFits(page, 'review');
+  const arrows = () => page.locator('[data-arrow]').evaluateAll((all) => all.map((e) => e.dataset.arrow.split(':')[0]));
   const signature = () =>
     page.locator('.piece').evaluateAll((all) =>
       all
@@ -159,24 +159,44 @@ try {
         .sort()
         .join(),
     );
-  const before = await signature();
-  await page.getByRole('button', { name: 'Step forward' }).click();
-  assert.notEqual(await signature(), before);
-  await page.waitForTimeout(700);
-  await page.getByRole('button', { name: /^Best line/ }).click();
-  assert.equal(await signature(), before);
-  await page.waitForTimeout(500);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await page.waitForFunction(() => document.querySelector('[aria-label="Step forward"]').disabled, null, { timeout: 12_000 });
-  assert.notEqual(await signature(), before);
-  await page.locator('.card-head').nth(2).click();
-  assert.equal(await page.locator('[data-arrow]').count(), 2);
+  const status = page.locator('.status');
+  const press = async (target) => {
+    await target.hover();
+    await page.waitForTimeout(700);
+    await target.click();
+  };
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+
+  assert.deepEqual(await arrows(), ['played']);
+  assert.equal(await status.innerText(), 'Before your move');
   await page.waitForTimeout(900);
-  await page.getByRole('tab', { name: 'All moves' }).click();
-  await page.locator('.moves button').first().click();
+  await assertFits(page, 'review');
+  const before = await signature();
+  await press(page.getByRole('button', { name: /See why it fails/ }));
+  await page.waitForFunction(() => document.querySelector('.status').textContent.startsWith('You played'));
+  assert.notEqual(await signature(), before);
+  if (await next.isEnabled()) await press(next);
+  await page.waitForTimeout(900);
+  await press(page.getByRole('button', { name: /See better move/ }));
+  assert.equal(await signature(), before);
+  await page.waitForFunction(() => document.querySelector('.status').textContent.startsWith('Better was'));
+  assert.deepEqual(await arrows(), ['best']);
+  await page.waitForTimeout(700);
+  const play = page.getByRole('button', { name: /^(Play|Replay)$/ });
+  if (await next.isEnabled()) await press(play);
+  await page.getByRole('button', { name: 'Replay' }).waitFor({ timeout: 12_000 });
+  assert.equal(await next.isDisabled(), true);
+  await press(page.getByRole('button', { name: /^Next mistake/ }));
+  await page.waitForTimeout(900);
+  await press(page.getByRole('button', { name: /^Next mistake/ }));
+  assert.match(await page.locator('.mistake-count').innerText(), /^Mistake 3 of 3/);
+  assert.equal(await page.getByRole('button', { name: /^Next mistake/ }).count(), 0);
+  await page.waitForTimeout(900);
+  await press(page.getByRole('button', { name: 'All moves' }));
+  await press(page.locator('.moves button').first());
   assert.match(await signature(), /wpe4|wp.4|wn/);
   await page.waitForTimeout(900);
-  step('replay steps, plays, switches line and browses the game');
+  step('walkthrough steps, plays, switches line, moves on and browses the game');
   await page.context().close();
   await page.video().saveAs(`${OUT}/chess-game-and-review.webm`);
 

@@ -33,19 +33,26 @@ export interface Moment {
   ply: number;
   tag: Tag;
   title: string;
-  body: string;
+  /** What is wrong with the move, in words that `refutationLine` shows on the board. */
+  problem: string;
+  /** What the better move does, in words that `bestLine` shows on the board. */
+  solution: string;
   lesson: string;
   bestSan: string;
-  bestUci: string;
   before: Score;
   after: Score;
   /** Engine line in UCI, starting with the best move. */
   bestLine: string[];
-  /** The opponent's strongest answer to the move played. */
-  refutation: string | null;
+  /** Engine line in UCI that punishes the move played, starting with the opponent's answer. */
+  refutationLine: string[];
 }
 
+/** Raise this when `Review` changes shape, so saved games are analysed again. */
+export const REVIEW_VERSION = 2;
+
 export interface Review {
+  version: number;
+  /** In game order. */
   moments: Moment[];
   /** One score per position, starting with the initial one. */
   scores: Score[];
