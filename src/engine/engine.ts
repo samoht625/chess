@@ -20,19 +20,33 @@ export interface SearchRequest {
   moves: string[];
   /** Start from this position instead of the initial one. */
   fen?: string;
-  limit: { depth: number } | { movetime: number };
+  /** A depth with a `movetime` stops at whichever comes first. */
+  limit: { depth: number; movetime?: number } | { movetime: number };
   multiPv?: number;
   /** Use Stockfish's own strength limiter. */
   elo?: number;
+  /** Search only these root moves. */
+  searchmoves?: string[];
+  /** Return the deepest fully searched set of lines, all at one depth. */
+  consistent?: boolean;
 }
 
 export interface SearchResult {
   best: string | null;
   lines: PvLine[];
+  /** True when `stop()` cut the search short. */
+  stopped?: boolean;
 }
 
 const INFO = /^info depth (\d+) .*?multipv (\d+) score (cp|mate) (-?\d+)( lowerbound| upperbound)?.*? pv (.+)$/;
 const STALL_MS = 12_000;
+
+/** The deepest iteration whose lines are all present and start with different moves. */
+function settled(depths: Map<number, PvLine[]>, fallback: PvLine[]): PvLine[] {
+  const sets = [...depths.entries()].sort(([a], [b]) => b - a).map(([, set]) => set.filter(Boolean));
+  const width = Math.max(0, ...sets.map((set) => set.length));
+  return sets.find((set) => set.length === width && new Set(set.map((line) => line.pv[0])).size === width) ?? fallback;
+}
 
 export class Engine {
   private createTransport: () => Transport;
@@ -43,6 +57,7 @@ export class Engine {
   private fail: ((error: Error) => void) | null = null;
   private applied = new Map<string, string>();
   private disposed = false;
+  private stopping = false;
 
   constructor(createTransport: () => Transport) {
     this.createTransport = createTransport;
@@ -104,19 +119,27 @@ export class Engine {
     return [`setoption name ${name} value ${value}`];
   }
 
-  private async run({ moves, fen, limit, multiPv = 1, elo }: SearchRequest): Promise<SearchResult> {
+  private async run({ moves, fen, limit, multiPv = 1, elo, searchmoves, consistent }: SearchRequest): Promise<SearchResult> {
     await this.booted;
+    this.stopping = false;
     const lines: PvLine[] = [];
+    const depths = new Map<number, PvLine[]>();
     let best: string | null = null;
     const base = fen ? `fen ${fen}` : 'startpos';
+    const go = [
+      'go',
+      ...('depth' in limit ? [`depth ${limit.depth}`] : []),
+      ...(limit.movetime !== undefined ? [`movetime ${Math.round(limit.movetime)}`] : []),
+      ...(searchmoves?.length ? [`searchmoves ${searchmoves.join(' ')}`] : []),
+    ].join(' ');
     const commands = [
       ...this.setOption('MultiPV', String(multiPv)),
       ...this.setOption('UCI_LimitStrength', String(elo !== undefined)),
       ...(elo !== undefined ? this.setOption('UCI_Elo', String(Math.round(elo))) : []),
       `position ${base}${moves.length ? ` moves ${moves.join(' ')}` : ''}`,
-      'depth' in limit ? `go depth ${limit.depth}` : `go movetime ${Math.round(limit.movetime)}`,
+      go,
     ];
-    const budget = 'movetime' in limit ? limit.movetime + STALL_MS : STALL_MS * 2;
+    const budget = limit.movetime !== undefined ? limit.movetime + STALL_MS : STALL_MS * 2;
     await this.exchange(
       commands,
       (line) => {
@@ -128,18 +151,27 @@ export class Engine {
         const match = INFO.exec(line);
         if (match && !match[5]) {
           const score = Number(match[4]);
-          lines[Number(match[2]) - 1] = {
+          const index = Number(match[2]) - 1;
+          const pvLine: PvLine = {
             depth: Number(match[1]),
             cp: match[3] === 'cp' ? score : null,
             mate: match[3] === 'mate' ? score : null,
             pv: match[6].split(' '),
           };
+          lines[index] = pvLine;
+          if (consistent) {
+            const set = depths.get(pvLine.depth) ?? [];
+            set[index] = pvLine;
+            depths.set(pvLine.depth, set);
+          }
         }
         return false;
       },
       budget,
     );
-    return { best, lines };
+    const result: SearchResult = { best, lines: consistent ? settled(depths, lines) : lines };
+    if (this.stopping) result.stopped = true;
+    return result;
   }
 
   /** Forget the previous game so hash entries do not leak between games. */
@@ -152,6 +184,7 @@ export class Engine {
 
   /** End the current search early; its promise still resolves. */
   stop() {
+    this.stopping = true;
     this.transport.post('stop');
   }
 
