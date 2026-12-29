@@ -1686,7 +1686,9 @@ input[type='range']::-moz-range-thumb {
   .area-moves .moves {
     display: flex;
     align-items: center;
-    padding: 0 8px;
+    margin-left: 6px;
+    padding: 0 8px 0 12px;
+    mask-image: linear-gradient(to right, transparent, #000 12px);
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
