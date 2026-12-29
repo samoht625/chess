@@ -110,10 +110,15 @@ async function assertFits(page, label) {
         return rect.width && rect.left < w / 2 - 1 && rect.right > w / 2 + 1;
       })
       .map((element) => element.className);
-    return { clipped, scrolls, crease };
+    const card = document.querySelector('.mistake')?.getBoundingClientRect();
+    const controls = document.querySelector('.controls')?.getBoundingClientRect();
+    const footer = document.querySelector('.next')?.getBoundingClientRect();
+    const overlaps = Boolean(card && (controls.bottom > card.bottom + 1 || (footer && card.bottom > footer.top)));
+    return { clipped, scrolls, crease, overlaps };
   });
   assert.deepEqual(result.clipped, [], `${label}: clipped`);
   assert.equal(result.scrolls, false, `${label}: page scrolls`);
+  assert.equal(result.overlaps, false, `${label}: controls overlap`);
   if (label.includes('duo-open')) assert.deepEqual(result.crease, [], `${label}: crosses the fold`);
 }
 
@@ -214,8 +219,11 @@ try {
     await duo.screenshot({ path: `${OUT}/${name}-setup.png` });
     await duo.locator('.history button').first().click();
     await duo.waitForSelector('[data-arrow]');
-    await duo.waitForTimeout(400);
-    await assertFits(duo, `${name} review`);
+    for (const pill of await duo.locator('.pills button').all()) {
+      await pill.click();
+      await duo.waitForTimeout(400);
+      await assertFits(duo, `${name} review`);
+    }
     await duo.screenshot({ path: `${OUT}/${name}-review.png` });
     await duo.getByRole('button', { name: 'New game' }).click();
     await duo.getByRole('button', { name: /^Play/ }).click();

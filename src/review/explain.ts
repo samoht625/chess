@@ -84,6 +84,17 @@ function materialWords(points: number): string {
   return 'a pawn';
 }
 
+/** Names the pieces when the trade is simple enough to see on the board, and adds it up when it is not. */
+function tradeWords(steps: Step[], { points, plies }: Swing, winner: Color, article: 'a' | 'your'): string {
+  const takes = steps.slice(0, plies).filter(({ move }) => move.captured);
+  const won = takes.filter(({ move }) => move.color === winner);
+  const paid = takes.filter(({ move }) => move.color !== winner);
+  const promotes = steps.slice(0, plies).some(({ move }) => move.promotion);
+  if (promotes || won.length !== 1 || paid.length > 1) return materialWords(Math.abs(points));
+  const prize = `${article} ${PIECE_NAME[won[0].move.captured!]}`;
+  return paid.length ? `${prize} for a ${PIECE_NAME[paid[0].move.captured!]}` : prize;
+}
+
 const named = (type: PieceSymbol, square: string) => `${PIECE_NAME[type]} on ${square}`;
 
 /** Valuable or loose enemy pieces attacked by the piece that just moved. */
@@ -121,6 +132,7 @@ function strength(
   best: Step,
   threatened: Square | null,
   gain: number,
+  gainWords: string,
   reply: Step | undefined,
 ): string {
   const { color, fen, before, moves, ply } = input;
@@ -138,7 +150,7 @@ function strength(
   }
   const targets = forkTargets(best);
   if (targets.length > 1 && gain >= 1) return `forks the ${list(targets.slice(0, 3))}`;
-  if (gain >= 1) return `wins ${materialWords(gain)} by force`;
+  if (gain >= 1) return `wins ${gainWords} by force`;
   if (isCastle(move)) return 'tucks the king away and brings the rook into play';
   if (threatened && move.from === threatened) return `moves the ${PIECE_NAME[move.piece]} out of danger`;
   if (threatened && new Chess(best.fen).attackers(threatened, color).includes(move.to)) {
@@ -161,7 +173,15 @@ function strength(
   return 'keeps your position in better shape';
 }
 
-function diagnose(input: Input, played: Step, best: Step, replies: Step[], loss: number, gain: number): Finding {
+function diagnose(
+  input: Input,
+  played: Step,
+  best: Step,
+  replies: Step[],
+  loss: number,
+  gain: number,
+  words: { loss: string; gain: string },
+): Finding {
   const { color, fen, before, after, moves, ply } = input;
   const enemy = other(color);
   const reply = replies[0];
@@ -212,15 +232,15 @@ function diagnose(input: Input, played: Step, best: Step, replies: Step[], loss:
       if (guarded) {
         return {
           title: `Left the ${PIECE_NAME[target]} on ${square} unguarded`,
-          problem: `Your ${PIECE_NAME[played.move.piece]} was guarding the ${named(target, square)}. After ${played.san}, ${reply.san} wins ${materialWords(loss)}.`,
+          problem: `Your ${PIECE_NAME[played.move.piece]} was guarding the ${named(target, square)}. After ${played.san}, ${reply.san} wins ${words.loss}.`,
           lesson: 'Before you move a piece, check what it protects.',
         };
       }
       return {
         title: wasAttacked ? `Ignored the threat to ${square}` : `Opened the way to ${square}`,
         problem: wasAttacked
-          ? `The ${named(target, square)} was already under attack. ${played.san} does not deal with it, and ${reply.san} wins ${materialWords(loss)}.`
-          : `${played.san} lets the ${PIECE_NAME[reply.move.piece]} in: ${reply.san} takes the ${PIECE_NAME[target]} and wins ${materialWords(loss)}.`,
+          ? `The ${named(target, square)} was already under attack. ${played.san} does not deal with it, and ${reply.san} wins ${words.loss}.`
+          : `${played.san} lets the ${PIECE_NAME[reply.move.piece]} in: ${reply.san} takes the ${PIECE_NAME[target]} and wins ${words.loss}.`,
         lesson: 'After each opponent move, first ask what it attacks.',
       };
     }
@@ -228,13 +248,13 @@ function diagnose(input: Input, played: Step, best: Step, replies: Step[], loss:
     if (targets.length > 1) {
       return {
         title: `Allowed a fork on ${square}`,
-        problem: `${played.san} allows ${reply.san}, which hits your ${list(targets.slice(0, 3))} at once and wins ${materialWords(loss)}.`,
+        problem: `${played.san} allows ${reply.san}, which hits your ${list(targets.slice(0, 3))} at once and wins ${words.loss}.`,
         lesson: `Watch for squares where a ${PIECE_NAME[reply.move.piece]} could hit two of your pieces.`,
       };
     }
     return {
-      title: `Lost ${materialWords(loss)} by force`,
-      problem: `${played.san} allows ${reply.san}, and the moves that follow cost you ${materialWords(loss)}.`,
+      title: `Lost ${words.loss}${words.loss.includes(' for ') ? '' : ' by force'}`,
+      problem: `${played.san} allows ${reply.san}, and the moves that follow cost you ${words.loss}.`,
       lesson: 'Follow checks and captures one move further than feels needed.',
     };
   }
@@ -263,7 +283,7 @@ function diagnose(input: Input, played: Step, best: Step, replies: Step[], loss:
       };
     }
     return {
-      title: `Missed a way to win ${materialWords(gain)}`,
+      title: `Missed a way to win ${words.gain}`,
       problem: `${played.san} passes up a forcing sequence.`,
       lesson: 'Look at checks, captures and threats before quiet moves.',
     };
@@ -352,7 +372,11 @@ export function explain(input: Input): Moment {
   const won = materialSwing(start, bestSteps, color, 0);
   const loss = -lost.points;
   const gain = won.points;
-  const finding = diagnose(input, played, best, replies, loss, gain);
+  const words = {
+    loss: tradeWords([played, ...replies], lost, other(color), 'your'),
+    gain: tradeWords(bestSteps, won, color, 'a'),
+  };
+  const finding = diagnose(input, played, best, replies, loss, gain, words);
   const captureTarget =
     loss >= 1 && replies[0]?.move.captured && replies[0].move.to !== played.move.to ? replies[0].move.to : null;
 
@@ -363,7 +387,7 @@ export function explain(input: Input): Moment {
     tag: tagFor(input),
     title: finding.title,
     problem: withReply(finding.problem, replies[0], loss),
-    solution: `${best.san} ${strength(input, best, captureTarget, gain, replies[0])}.`,
+    solution: `${best.san} ${strength(input, best, captureTarget, gain, words.gain, replies[0])}.`,
     lesson: finding.lesson,
     bestSan: best.san,
     before,

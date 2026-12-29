@@ -5,12 +5,14 @@ import { Icon } from './Icon.tsx';
 interface TimelineProps {
   mode: Mode;
   steps: WalkStep[];
+  /** The other mode's line. It reserves its space, so switching never moves the controls. */
+  alternative: WalkStep[];
   /** Zero is the position before the mistake. */
   current: number;
   onSelect: (step: number) => void;
 }
 
-export function Timeline({ mode, steps, current, onSelect }: TimelineProps) {
+export function Timeline({ mode, steps, alternative, current, onSelect }: TimelineProps) {
   const ref = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const list = ref.current;
@@ -29,6 +31,13 @@ export function Timeline({ mode, steps, current, onSelect }: TimelineProps) {
             <button type="button" aria-current={index === current ? 'step' : undefined} onClick={() => onSelect(index)}>
               {label}
             </button>
+          </li>
+        ))}
+      </ol>
+      <ol className="off" aria-hidden="true">
+        {['Before', ...alternative.map((step) => step.label)].map((label, index) => (
+          <li key={index}>
+            <span>{label}</span>
           </li>
         ))}
       </ol>

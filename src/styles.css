@@ -1428,6 +1428,7 @@ input[type='range']::-moz-range-thumb {
 .timeline {
   --mode: #b04a2e;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
@@ -1444,6 +1445,15 @@ input[type='range']::-moz-range-thumb {
   gap: 6px 0;
 }
 
+.timeline ol {
+  grid-area: 1 / 1;
+  align-content: flex-start;
+}
+
+.timeline .off {
+  visibility: hidden;
+}
+
 .timeline li {
   display: flex;
   flex: none;
@@ -1457,7 +1467,7 @@ input[type='range']::-moz-range-thumb {
   background: var(--line);
 }
 
-.timeline button {
+.timeline li > * {
   padding: 0 9px;
   font-size: 13.5px;
   font-weight: 500;
@@ -1628,21 +1638,9 @@ input[type='range']::-moz-range-thumb {
     grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   }
 
-  /* The graph takes up the slack, and the buttons stay put from one mistake to the next. */
-  .walking {
-    grid-template-rows: auto minmax(72px, 220px) auto auto minmax(0, 1fr);
-  }
-
-  .walking .graph {
-    height: auto;
-  }
-
-  .next {
-    align-self: end;
-  }
 
   .graph {
-    height: 96px;
+    height: clamp(72px, 15vh, 200px);
   }
 }
 

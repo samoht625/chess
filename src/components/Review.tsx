@@ -210,7 +210,7 @@ export function Review({ record, streak, engine, onReviewed, onRematch, onExit }
   );
 
   return (
-    <main className={`screen review ${moment ? 'walking' : 'browsing'}`}>
+    <main className="screen review">
       <div className="area-board">
         <Board
           fen={shown?.fen ?? walkthrough?.start ?? START_FEN}
@@ -276,7 +276,7 @@ export function Review({ record, streak, engine, onReviewed, onRematch, onExit }
         </nav>
       )}
 
-      {moment && line && selected !== null ? (
+      {moment && walkthrough && line && selected !== null ? (
         <MistakeCard
           key={moment.ply}
           moment={moment}
@@ -286,7 +286,7 @@ export function Review({ record, streak, engine, onReviewed, onRematch, onExit }
           mode={mode}
           onMode={selectMode}
         >
-          <Timeline mode={mode} steps={line} current={position} onSelect={manual} />
+          <Timeline mode={mode} steps={line} alternative={walkthrough[mode === 'why' ? 'better' : 'why']} current={position} onSelect={manual} />
           {controls}
         </MistakeCard>
       ) : (
