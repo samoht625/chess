@@ -246,18 +246,41 @@ h2 {
   transform: translateY(-46%) scale(1.5);
 }
 
-.glyph path {
+.glyph {
+  fill: none;
+  stroke-width: 2.7;
+  stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.glyph-w path {
-  fill: #fffdf7;
-  stroke: #1d2620;
+.glyph-w {
+  --fill: #fffdf7;
+  --edge: #1c231e;
+  --detail: #1c231e;
 }
 
-.glyph-b path {
-  fill: #1f2521;
-  stroke: none;
+.glyph-b {
+  --fill: #1c231e;
+  --edge: #1c231e;
+  --detail: #f8f5ec;
+}
+
+.glyph-body {
+  fill: var(--fill);
+  stroke: var(--edge);
+}
+
+.glyph-cross {
+  stroke: var(--edge);
+  stroke-width: 3.4;
+}
+
+.glyph-lines {
+  stroke: var(--detail);
+}
+
+.glyph-solids {
+  fill: var(--detail);
 }
 
 .arrows {
@@ -498,9 +521,10 @@ h2 {
   height: 100%;
 }
 
-.taken .glyph-b path {
-  fill: #0c100d;
-  stroke: #8b9587;
+.taken .glyph-b {
+  --fill: #0c100d;
+  --edge: #8b9587;
+  --detail: #8b9587;
 }
 
 .lead {
@@ -933,9 +957,15 @@ input[type='range']::-moz-range-thumb {
   margin-left: -8px;
 }
 
-.side-icon .glyph-b path {
-  fill: #0c100d;
-  stroke: #98a293;
+/* The cross has no fill of its own, so the outline colour would vanish on the dark button. */
+.side-icon .glyph-w .glyph-cross {
+  stroke: var(--fill);
+}
+
+.side-icon .glyph-b {
+  --fill: #0c100d;
+  --edge: #98a293;
+  --detail: #98a293;
 }
 
 .start {

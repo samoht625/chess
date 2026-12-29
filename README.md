@@ -28,7 +28,6 @@ npm run dev
 
 ## Licences
 
-The app is GPL-3.0-or-later because it bundles GPL work:
+The app is GPL-3.0-or-later because it bundles [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.2 by Nathan Rugg and Chess.com, based on [Stockfish](https://github.com/official-stockfish/Stockfish). It is unmodified, in `public/assets/engine/` with its licence.
 
-- [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.2 by Nathan Rugg and Chess.com, based on [Stockfish](https://github.com/official-stockfish/Stockfish). Unmodified, in `public/assets/engine/` with its licence.
-- The "mpchess" pieces by [Maxime Chupin](https://github.com/chupinmaxime), recoloured.
+The pieces are a simplified redraw of [Meridian](https://github.com/kmar/chess_svg_piece_sets) by Martin Sedlák, which is CC0 1.0 (public domain).
