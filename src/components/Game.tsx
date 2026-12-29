@@ -1,15 +1,31 @@
 import type { Square } from 'chess.js';
-import { useEffect, useMemo, useState } from 'react';
+import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Engine } from '../engine/engine.ts';
 import { openingName } from '../engine/openings.ts';
 import { other, parseUci, piecesOf, START_FEN, turnOf } from '../lib/chess.ts';
-import type { ActiveGame, EndReason, MoveRecord, Outcome } from '../lib/types.ts';
+import { kingMarks } from '../lib/ending.ts';
+import type { Streak } from '../lib/streak.ts';
+import type { ActiveGame, EndReason, GameRecord, MoveRecord, Outcome } from '../lib/types.ts';
+import type { Analysis } from '../useAnalysis.ts';
+import { useEnding } from '../useEnding.ts';
 import { useGame } from '../useGame.ts';
+import { PORTRAIT, useMedia } from '../useMedia.ts';
 import { Board } from './Board.tsx';
 import { Clock } from './Clock.tsx';
+import { GameOver } from './GameOver.tsx';
 import { Icon } from './Icon.tsx';
 import { MoveList } from './MoveList.tsx';
 import { PlayerBar } from './PlayerBar.tsx';
+
+/** Space around the board while it shares a portrait screen with the result. */
+const RESULT_MARGIN = 14;
+
+export interface Result {
+  record: GameRecord;
+  streak: Streak;
+  streakExtended: boolean;
+  analysis: Analysis | null;
+}
 
 interface Props {
   initial: ActiveGame;
@@ -19,6 +35,11 @@ interface Props {
   onSound: (on: boolean) => void;
   onChange: (game: ActiveGame) => void;
   onFinish: (game: ActiveGame, outcome: Outcome, reason: EndReason) => void;
+  /** Set once the game is over and saved. */
+  result: Result | null;
+  onReview: () => void;
+  onRematch: () => void;
+  onNewGame: () => void;
 }
 
 /** Square of a king in check, read from the SAN suffix of the move that gave it. */
@@ -28,8 +49,20 @@ export function checkedKing(move: MoveRecord | { san: string; fen: string } | un
   return piecesOf(move.fen).find((piece) => piece.type === 'k' && piece.color === turn)?.square ?? null;
 }
 
-export function Game({ initial, engine, rating, sound, onSound, onChange, onFinish }: Props) {
-  const { game, turn, userTurn, turnStart, destinations, commit, resign, offerDraw, drawOffer } = useGame({
+export function Game({
+  initial,
+  engine,
+  rating,
+  sound,
+  onSound,
+  onChange,
+  onFinish,
+  result,
+  onReview,
+  onRematch,
+  onNewGame,
+}: Props) {
+  const { game, ending, turn, userTurn, turnStart, destinations, commit, resign, offerDraw, drawOffer } = useGame({
     initial,
     engine,
     onChange,
@@ -40,12 +73,46 @@ export function Game({ initial, engine, rating, sound, onSound, onChange, onFini
   const [confirming, setConfirming] = useState(false);
   const [viewed, setViewed] = useState<number | null>(null);
   const [seen, setSeen] = useState(moves.length);
+  const [peeking, setPeeking] = useState(false);
+  const stage = useEnding(ending);
+  const portrait = useMedia(PORTRAIT);
+  const screenRef = useRef<HTMLElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  const revealed = result !== null && stage === 'result';
+  const showing = revealed && !peeking;
 
   // A new move always brings the board back to the live position.
   if (seen !== moves.length) {
     setSeen(moves.length);
     setViewed(null);
   }
+
+  // So does the end of the game, which can come from the clock.
+  useEffect(() => {
+    if (ending) setViewed(null);
+  }, [ending]);
+
+  // Measure the card, so the board can make room for it and stay whole.
+  useLayoutEffect(() => {
+    const screen = screenRef.current;
+    const card = cardRef.current;
+    if (!revealed || !screen || !card) return;
+    const fit = () => {
+      const board = screen.querySelector<HTMLElement>('.area-board')!;
+      const top = parseFloat(getComputedStyle(screen).paddingTop) + RESULT_MARGIN;
+      const room = card.offsetTop - RESULT_MARGIN - top;
+      const scale = Math.min(1, (screen.clientWidth - 2 * RESULT_MARGIN) / board.offsetWidth, room / board.offsetHeight);
+      const shift = top + (room - board.offsetHeight * scale) / 2 - board.offsetTop;
+      screen.style.setProperty('--card-height', `${card.offsetHeight}px`);
+      screen.style.setProperty('--board-scale', scale.toFixed(4));
+      screen.style.setProperty('--board-shift', `${shift.toFixed(1)}px`);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(screen);
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [revealed]);
 
   const count = viewed ?? moves.length;
   const live = count === moves.length;
@@ -65,41 +132,62 @@ export function Game({ initial, engine, rating, sound, onSound, onChange, onFini
       if (event.key === 'ArrowLeft') setViewed(Math.max(0, count - 1));
       else if (event.key === 'ArrowRight') setViewed(count + 1 >= moves.length ? null : count + 1);
       else if (event.key === 'f') setOrientation(other);
+      else if (event.key === 'Escape' && showing) setPeeking(true);
+      else if (event.key === 'Escape' && revealed) showResult();
       else return;
       event.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [count, moves.length]);
+  }, [count, moves.length, revealed, showing]);
+
+  const kings = useMemo(
+    () => (ending && live && (stage === 'settled' || stage === 'result') ? kingMarks(fen, color, ending) : undefined),
+    [ending, live, stage, fen, color],
+  );
+  const showResult = () => {
+    setPeeking(false);
+    setViewed(null);
+  };
+  const dismissOutside = (event: MouseEvent) => {
+    if (portrait && showing && !cardRef.current?.contains(event.target as Node)) setPeeking(true);
+  };
 
   const opponent = other(color);
   const bar = (side: typeof color) => (
     <PlayerBar
       className={side === orientation ? 'area-bottom' : 'area-top'}
       name={side === color ? 'Tido' : 'Stockfish'}
-      rating={side === color ? rating : game.elo}
+      rating={side !== color ? game.elo : result && !revealed ? result.record.ratingBefore : rating}
       color={side}
       fen={fen}
     >
       <Clock
         base={clocks[side]}
-        since={turn === side ? turnStart : null}
+        since={turn === side && !ending ? turnStart : null}
         label={side === color ? 'Your time' : 'Opponent time'}
       />
     </PlayerBar>
   );
 
   return (
-    <main className="screen game" data-turn={userTurn ? 'user' : 'engine'}>
+    <main
+      ref={screenRef}
+      className={`screen game${ending ? ' over' : ''}${showing ? ' showing-result' : ''}`}
+      data-turn={ending ? 'over' : userTurn ? 'user' : 'engine'}
+      onClick={dismissOutside}
+    >
       <h1 className="visually-hidden">Game against Stockfish {game.elo}</h1>
       <div className="area-board">
         <Board
           fen={fen}
           orientation={orientation}
           lastMove={shown ? parseUci(shown.uci) : null}
-          checkSquare={checkedKing(shown)}
-          destinations={live ? destinations : undefined}
+          checkSquare={ending && live ? null : checkedKing(shown)}
+          destinations={live && !ending ? destinations : undefined}
           onMove={commit}
+          final={ending !== null && live}
+          kings={kings}
         />
       </div>
       {bar(opponent)}
@@ -108,36 +196,63 @@ export function Game({ initial, engine, rating, sound, onSound, onChange, onFini
           <span>{opening ?? (moves.length ? 'Moves' : color === 'w' ? 'Your move' : 'White to move')}</span>
           {!live && (
             <button type="button" className="text-button" onClick={() => setViewed(null)}>
-              Back to live
+              {ending ? 'Final position' : 'Back to live'}
             </button>
           )}
-          {live && drawOffer === 'declined' && <span role="status">Draw declined</span>}
+          {live && !ending && drawOffer === 'declined' && <span role="status">Draw declined</span>}
         </div>
         <MoveList moves={moves} current={count} onSelect={(next) => setViewed(next === moves.length ? null : next)} />
       </section>
-      <div className="area-actions actions">
-        <button type="button" onClick={() => setOrientation(other)} aria-label="Flip board">
-          <Icon name="flip" />
-          <span>Flip</span>
-        </button>
-        <button type="button" onClick={() => onSound(!sound)} aria-label={sound ? 'Mute sounds' : 'Turn sounds on'}>
-          <Icon name={sound ? 'sound' : 'muted'} />
-          <span>{sound ? 'Sound' : 'Muted'}</span>
-        </button>
-        <button type="button" onClick={offerDraw} disabled={!userTurn || drawOffer === 'declined'} aria-label="Offer a draw">
-          <Icon name="draw" />
-          <span>Draw</span>
-        </button>
-        <button
-          type="button"
-          className={confirming ? 'danger' : undefined}
-          onClick={() => (confirming ? resign() : setConfirming(true))}
-        >
-          <Icon name="flag" />
-          <span>{confirming ? 'Confirm' : 'Resign'}</span>
-        </button>
-      </div>
+      {revealed ? (
+        <div className={`area-actions actions over-peek${showing ? ' hidden' : ''}`} inert={showing}>
+          <button type="button" onClick={() => setOrientation(other)} aria-label="Flip board">
+            <Icon name="flip" />
+            <span>Flip</span>
+          </button>
+          <button type="button" className="show-result" onClick={showResult}>
+            Show result
+          </button>
+        </div>
+      ) : (
+        <div className={`area-actions actions${ending ? ' hidden' : ''}`} inert={ending !== null}>
+          <button type="button" onClick={() => setOrientation(other)} aria-label="Flip board">
+            <Icon name="flip" />
+            <span>Flip</span>
+          </button>
+          <button type="button" onClick={() => onSound(!sound)} aria-label={sound ? 'Mute sounds' : 'Turn sounds on'}>
+            <Icon name={sound ? 'sound' : 'muted'} />
+            <span>{sound ? 'Sound' : 'Muted'}</span>
+          </button>
+          <button type="button" onClick={offerDraw} disabled={!userTurn || drawOffer === 'declined'} aria-label="Offer a draw">
+            <Icon name="draw" />
+            <span>Draw</span>
+          </button>
+          <button
+            type="button"
+            className={confirming ? 'danger' : undefined}
+            onClick={() => (confirming ? resign() : setConfirming(true))}
+          >
+            <Icon name="flag" />
+            <span>{confirming ? 'Confirm' : 'Resign'}</span>
+          </button>
+        </div>
+      )}
       {bar(color)}
+      {revealed && (
+        <GameOver
+          ref={cardRef}
+          record={result.record}
+          streak={result.streak}
+          streakExtended={result.streakExtended}
+          analysis={result.analysis}
+          away={peeking}
+          dismissLabel={portrait ? 'View board' : 'View moves'}
+          onDismiss={() => setPeeking(true)}
+          onReview={onReview}
+          onRematch={onRematch}
+          onNewGame={onNewGame}
+        />
+      )}
     </main>
   );
 }

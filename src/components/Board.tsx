@@ -1,7 +1,9 @@
 import type { PieceSymbol, Square } from 'chess.js';
 import { type CSSProperties, memo, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { type BoardPiece, PIECE_NAME, piecesOf } from '../lib/chess.ts';
+import type { KingMark } from '../lib/ending.ts';
 import type { Color } from '../lib/types.ts';
+import { EmblemIcon } from './EmblemIcon.tsx';
 import { Piece } from './Piece.tsx';
 
 export type Tone = 'played' | 'best';
@@ -36,6 +38,9 @@ interface Props {
   onMove?: (uci: string) => void;
   arrows?: Arrow[];
   mark?: Mark | null;
+  /** The game ended on this position, so its last move slides more slowly. */
+  final?: boolean;
+  kings?: KingMark[];
 }
 
 interface TrackedPiece extends BoardPiece {
@@ -116,6 +121,8 @@ export const Board = memo(function Board({
   onMove,
   arrows = [],
   mark,
+  final = false,
+  kings = [],
 }: Props) {
   const [tracked, setTracked] = useState(() => ({ fen, pieces: track([], fen) }));
   const [selected, setSelected] = useState<Square | null>(null);
@@ -131,6 +138,11 @@ export const Board = memo(function Board({
     setTracked({ fen, pieces });
     setPromotion(null);
     if (selected && !pieces.some((piece) => piece.square === selected)) setSelected(null);
+  }
+
+  if (!destinations && (selected || promotion)) {
+    setSelected(null);
+    setPromotion(null);
   }
 
   const targets = (selected && destinations?.get(selected)) || [];
@@ -235,7 +247,7 @@ export const Board = memo(function Board({
   return (
     <div
       ref={boardRef}
-      className={`board${destinations ? ' interactive' : ''}`}
+      className={`board${destinations ? ' interactive' : ''}${final ? ' final' : ''}`}
       role="img"
       aria-label={`Chess board, ${orientation === 'w' ? 'White' : 'Black'} at the bottom`}
       onPointerDown={onPointerDown}
@@ -248,6 +260,9 @@ export const Board = memo(function Board({
       ))}
       {selected && <div className="square selected" style={place(selected, orientation)} />}
       {checkSquare && <div className="square check" style={place(checkSquare, orientation)} />}
+      {kings.map(({ square, tone }) => (
+        <div key={square} className={`square king-ring ${tone}`} style={place(square, orientation)} />
+      ))}
       {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
         <div key={i} className="coordinates">
           <span className={`rank ${i % 2 ? 'on-green' : 'on-cream'}`} style={{ top: `${i * 12.5}%` }}>
@@ -284,6 +299,13 @@ export const Board = memo(function Board({
           <span className={`mark ${mark.tone}`}>{mark.text}</span>
         </div>
       )}
+      {kings.map(({ square, tone, emblem }) => (
+        <div key={square} className="square mark-holder" style={place(square, orientation)}>
+          <span className={`mark king-badge ${tone}`} data-emblem={emblem}>
+            <EmblemIcon emblem={emblem} />
+          </span>
+        </div>
+      ))}
       {promotion && (
         <PromotionPicker
           square={promotion.to}
