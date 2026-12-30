@@ -17,7 +17,12 @@ export interface Position {
   undeveloped: number;
   /** The mover's pieces that stand to be lost, with the material at stake. */
   hanging: Map<Square, number>;
+  history: Move[];
+  /** How often each position has occurred so far. */
+  seen: Map<string, number>;
 }
+
+export const positionKey = (fen: string) => fen.split(' ').slice(0, 4).join(' ');
 
 export interface Traits {
   /** Material won by a capture after the exchange on that square. */
@@ -67,8 +72,11 @@ export function readPosition(moves: string[], fen?: string): Position {
   const trails = { w: new Map<Square, { home: Square; moves: number }>(), b: new Map<Square, { home: Square; moves: number }>() };
   for (const piece of piecesOf(board.fen())) trails[piece.color].set(piece.square, { home: piece.square, moves: 0 });
   const played: Move[] = [];
+  const repeats = new Map<string, number>([[positionKey(board.fen()), 1]]);
   for (const uci of moves) {
     const move = board.move(parseUci(uci));
+    const key = positionKey(move.after);
+    repeats.set(key, (repeats.get(key) ?? 0) + 1);
     const own = trails[move.color];
     const seen = own.get(move.from) ?? { home: move.from, moves: 0 };
     own.delete(move.from);
@@ -103,6 +111,8 @@ export function readPosition(moves: string[], fen?: string): Position {
     canCastle: rights.k || rights.q,
     undeveloped,
     hanging,
+    history: played,
+    seen: repeats,
   };
 }
 

@@ -3,6 +3,7 @@ import { Game } from './components/Game.tsx';
 import { Review } from './components/Review.tsx';
 import { Setup } from './components/Setup.tsx';
 import { createEngine } from './engine/browser.ts';
+import { opponentSeed } from './engine/persona.ts';
 import { other } from './lib/chess.ts';
 import { updateRating } from './lib/rating.ts';
 import { setSoundEnabled, unlockSound } from './lib/sound.ts';
@@ -54,8 +55,8 @@ export function App() {
   const { analysis, analyze, cancel } = useAnalysis(engine, reviewed);
 
   const start = useCallback(
-    (color: Color, elo: number) => {
-      const game = newGame(color, elo);
+    (color: Color, elo: number, opponent?: string) => {
+      const game = newGame(color, elo, opponent);
       cancel();
       engine.newGame();
       update({ active: game });
@@ -73,6 +74,7 @@ export function App() {
         date: now,
         color: game.color,
         elo: game.elo,
+        opponent: opponentSeed(game),
         moves: game.moves,
         outcome,
         reason,
@@ -98,7 +100,7 @@ export function App() {
   const onSound = useCallback((sound: boolean) => update({ sound }), [update]);
   const toSetup = useCallback(() => setScreen({ kind: 'setup' }), []);
 
-  const rematch = (record: GameRecord) => start(other(record.color), record.elo);
+  const rematch = (record: GameRecord) => start(other(record.color), record.elo, record.opponent);
 
   if (screen.kind === 'game') {
     const { initial, finished } = screen;

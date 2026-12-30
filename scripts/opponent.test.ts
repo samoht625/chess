@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import { Chess } from 'chess.js';
 import type { PvLine } from '../src/engine/engine.ts';
 import { readPosition } from '../src/engine/glance.ts';
-import { bookDepth, bookMove } from '../src/engine/openings.ts';
-import { ANCHORS, cleanLines, finish, levelFor, makeView, selectMove, type Level, type View } from '../src/engine/opponent.ts';
+import { BOOK_LINES, bookDepth, bookMove } from '../src/engine/openings.ts';
+import { acceptsDraw, resigns, thinkTime, type Moment } from '../src/engine/conduct.ts';
+import { ANCHORS, cleanLines, finish, levelFor, makeView, newMind, selectMove, withMind, type Level, type View } from '../src/engine/opponent.ts';
+import { personaFor, type Persona } from '../src/engine/persona.ts';
 import { toUci } from '../src/lib/chess.ts';
 
 function seeded(seed = 1) {
@@ -134,7 +136,85 @@ test('opening principles favour castling over rook shuffles', () => {
 test('the opening book grows with rating', () => {
   assert.equal(bookDepth(600), 4);
   assert.ok(bookDepth(1200) >= 8 && bookDepth(1200) <= 10);
-  assert.equal(bookDepth(2800), 10);
+  assert.ok(bookDepth(2800) > bookDepth(1600));
   assert.equal(bookMove(['e4', 'e5', 'Nf3', 'Nc6'], 600), null);
   assert.ok(bookMove(['e4', 'e5', 'Nf3', 'Nc6'], 1200, seeded()));
+});
+
+test('every book line is legal', () => {
+  for (const line of BOOK_LINES) {
+    const chess = new Chess();
+    for (const move of line) assert.equal(chess.move(move).san, move);
+  }
+});
+
+test('beginners and masters favour different openings', () => {
+  const share = (elo: number, pre: string[], san: string) => {
+    const random = seeded(2);
+    let hits = 0;
+    for (let i = 0; i < 1000; i++) if (bookMove(pre, elo, random, personaFor(elo, `${i}`)) === san) hits++;
+    return hits / 1000;
+  };
+  assert.ok(share(600, [], 'e4') > share(2600, [], 'e4'));
+  assert.ok(share(2600, ['e4'], 'c5') > 2 * share(600, ['e4'], 'c5'));
+  assert.equal(share(1400, ['e4', 'e5'], 'Qh5'), 0);
+});
+
+test('an opponent keeps its character and its style shows in its moves', () => {
+  assert.deepEqual(personaFor(1400, 'abc'), personaFor(1400, 'abc'));
+  const deep: [string, number][] = [['Re1', 30], ['Ne5', 25], ['Qe2', 20], ['a3', 15], ['h3', 10], ['g4', 5]];
+  const rate = (persona: Persona) => tally(withMind(viewOf('', deep, [], MIDDLEGAME), newMind(persona)), levelFor(1400));
+  const base = personaFor(1400, 'x');
+  const attacker = rate({ ...base, aggression: 1, trading: -0.5 });
+  const solid = rate({ ...base, aggression: -1, trading: 0.3 });
+  assert.ok(attacker('g4') + attacker('Ne5') > solid('g4') + solid('Ne5'));
+});
+
+test('moves with a character stay within the ordinary loss bound', () => {
+  const view = withMind(
+    viewOf('', [['Re1', 30], ['Ne5', 20], ['Qe2', 10], ['a3', 0], ['h3', -10], ['g4', -150]], [], MIDDLEGAME),
+    newMind(personaFor(1200, 'bound')),
+  );
+  const level = levelFor(1200);
+  const random = seeded(3);
+  for (let i = 0; i < 300; i++) {
+    const { uci } = finish(view, level, { kind: 'ordinary' }, random);
+    assert.ok(view.candidates.find((c) => c.uci === uci)!.loss <= level.maxLoss);
+  }
+});
+
+test('thinking time follows the position', () => {
+  const persona = personaFor(1400, 'time');
+  const mean = (patch: Partial<Moment>) => {
+    const random = seeded(4);
+    let total = 0;
+    for (let i = 0; i < 400; i++) {
+      total += thinkTime(
+        { persona, ply: 30, book: false, leftBook: false, choice: { uci: 'e2e4', score: 0, sharpness: 0.2 }, before: 0, expected: null, clockMs: 500_000, rivalPace: null, ...patch },
+        random,
+      );
+    }
+    return total / 400;
+  };
+  const calm = mean({});
+  assert.ok(mean({ book: true, choice: null }) < calm);
+  assert.ok(mean({ choice: { uci: 'e2e4', score: 0, reflex: true } }) < calm);
+  assert.ok(mean({ choice: { uci: 'e2e4', score: 0, sharpness: 1 } }) > 1.5 * calm);
+  assert.ok(mean({ clockMs: 20_000 }) < calm / 2);
+});
+
+test('stronger opponents resign sooner and draws depend on the position', () => {
+  const rate = (elo: number, score: number, lead: number) => {
+    const random = seeded(8);
+    let hits = 0;
+    for (let i = 0; i < 500; i++) if (resigns(personaFor(elo, `${i}`), Array(10).fill(score), lead, 60, 300_000, 300_000, random)) hits++;
+    return hits / 500;
+  };
+  assert.ok(rate(2400, -800, -6) > 0.1);
+  assert.equal(rate(800, -800, -6), 0);
+  assert.equal(rate(2400, 0, 0), 0);
+  const state = { persona: personaFor(1600, 'draw'), ply: 70, material: 20, clockMs: 300_000, rivalClockMs: 300_000 };
+  assert.ok(acceptsDraw({ ...state, score: -300 }));
+  assert.ok(!acceptsDraw({ ...state, score: 300 }));
+  assert.ok(!acceptsDraw({ ...state, score: -300, ply: 10 }));
 });

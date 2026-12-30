@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { Chess } from 'chess.js';
 import { Engine, type Transport } from '../src/engine/engine.ts';
 import { bookMove } from '../src/engine/openings.ts';
-import { ANCHORS, chooseMove } from '../src/engine/opponent.ts';
+import { ANCHORS, chooseMove, newMind, type Mind } from '../src/engine/opponent.ts';
+import { personaFor } from '../src/engine/persona.ts';
 import { toUci } from '../src/lib/chess.ts';
 
 /** Stockfish cannot limit itself below this rating. */
@@ -42,12 +43,12 @@ function processTransport(): Transport {
   };
 }
 
-type Player = { name: string; elo: number; move(engine: Engine, moves: string[]): Promise<string | undefined> };
+type Player = { name: string; elo: number; move(engine: Engine, moves: string[], mind: Mind): Promise<string | undefined> };
 
 const rated = (elo: number): Player => ({
   name: `elo ${elo}`,
   elo,
-  move: async (engine, moves) => (await chooseMove(engine, moves, elo))?.uci,
+  move: async (engine, moves, mind) => (await chooseMove(engine, moves, elo, Infinity, Math.random, mind))?.uci,
 });
 
 /** The old UCI_Elo opponent, with its old time budget. */
@@ -68,10 +69,12 @@ async function play(engine: Engine, white: Player, black: Player): Promise<numbe
   engine.newGame();
   const chess = new Chess();
   const moves: string[] = [];
+  const minds = { w: newMind(personaFor(white.elo, `${Math.random()}`)), b: newMind(personaFor(black.elo, `${Math.random()}`)) };
   while (!chess.isGameOver() && moves.length < 200) {
     const side = chess.turn() === 'w' ? white : black;
-    const book = bookMove(chess.history(), side.elo);
-    const uci = book ? toUci(new Chess(chess.fen()).move(book)) : await side.move(engine, moves);
+    const mind = minds[chess.turn()];
+    const book = bookMove(chess.history(), side.elo, Math.random, mind.persona);
+    const uci = book ? toUci(new Chess(chess.fen()).move(book)) : await side.move(engine, moves, mind);
     if (!uci) break;
     chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     moves.push(uci);
