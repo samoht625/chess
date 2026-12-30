@@ -1,4 +1,5 @@
 import type { Square } from 'chess.js';
+import { personaFor } from '../engine/persona.ts';
 import { other, piecesOf } from './chess.ts';
 import type { Color, EndReason, GameRecord, Outcome, Review } from './types.ts';
 
@@ -66,11 +67,12 @@ const HEADLINE: Record<Outcome, string> = { win: 'You won!', loss: 'You lost', d
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
-export function endingText({ outcome, reason, moves, elo }: Pick<GameRecord, 'outcome' | 'reason' | 'moves' | 'elo'>) {
+export function endingText({ outcome, reason, moves, elo, opponent }: Pick<GameRecord, 'outcome' | 'reason' | 'moves' | 'elo' | 'opponent'>) {
   const length = count(Math.ceil(moves.length / 2), 'move');
-  return outcome === 'loss' && reason === 'checkmate'
-    ? { title: 'Checkmate', detail: `by Stockfish ${elo} · ${length}` }
-    : { title: HEADLINE[outcome], detail: `${reasonText(reason)} · ${length}` };
+  const name = opponent ? personaFor(elo, opponent).name : 'Stockfish';
+  if (outcome === 'loss' && reason === 'checkmate') return { title: 'Checkmate', detail: `by ${name} ${elo} · ${length}` };
+  if (outcome === 'win' && reason === 'resignation') return { title: HEADLINE.win, detail: `${name} resigned · ${length}` };
+  return { title: HEADLINE[outcome], detail: `${reasonText(reason)} · ${length}` };
 }
 
 /** The losing side's emblem, or the shared one after a draw. */

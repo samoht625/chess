@@ -1,24 +1,27 @@
 import { Chess, type Square } from 'chess.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Destination } from './components/Board.tsx';
+import { acceptsDraw, offersDraw, resigns, thinkTime, type DrawState } from './engine/conduct.ts';
 import type { Engine } from './engine/engine.ts';
 import { bookMove } from './engine/openings.ts';
-import { chooseMove } from './engine/opponent.ts';
-import { canMate, other, parseUci, toUci } from './lib/chess.ts';
+import { chooseMove, newMind, type OpponentMove } from './engine/opponent.ts';
+import { opponentSeed, personaFor } from './engine/persona.ts';
+import { canMate, captured, other, parseUci, piecesOf, toUci, VALUE } from './lib/chess.ts';
 import type { Ending } from './lib/ending.ts';
 import { play, soundFor } from './lib/sound.ts';
 import type { ActiveGame, Color, EndReason, Outcome } from './lib/types.ts';
 
 export const GAME_MS = 10 * 60 * 1000;
 const LOW_TIME_MS = 30_000;
-const DRAW_MIN_PLIES = 40;
-
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export const newGame = (color: Color, elo: number): ActiveGame => ({
+export type DrawOffer = 'idle' | 'considering' | 'declined' | 'offered';
+
+export const newGame = (color: Color, elo: number, opponent?: string): ActiveGame => ({
   id: `${Date.now()}`,
   color,
   elo,
+  opponent: opponent ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   moves: [],
   clocks: { w: GAME_MS, b: GAME_MS },
 });
@@ -38,10 +41,12 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
   }, [initial]);
   const [game, setGame] = useState(initial);
   const [turnStart, setTurnStart] = useState(() => Date.now());
-  const [drawOffer, setDrawOffer] = useState<'idle' | 'declined'>('idle');
+  const [drawOffer, setDrawOffer] = useState<DrawOffer>('idle');
   const [ending, setEnding] = useState<Ending | null>(null);
   const over = useRef(false);
-  const opponentScore = useRef<number | null>(null);
+  const mind = useMemo(() => newMind(personaFor(initial.elo, opponentSeed(initial))), [initial]);
+  const inBook = useRef(initial.moves.length === 0);
+  const offeredDraw = useRef(false);
   const latest = useRef({ game, turnStart, onChange, onFinish });
   latest.current = { game, turnStart, onChange, onFinish };
 
@@ -111,36 +116,85 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
     [chess, finish, flag, remaining],
   );
 
+  const drawState = useCallback((): DrawState | null => {
+    const score = mind.scores.at(-1);
+    if (score === undefined) return null;
+    const { game: current } = latest.current;
+    const side = other(current.color);
+    const material = piecesOf(chess.fen()).reduce((sum, piece) => sum + (piece.type === 'p' ? 0 : VALUE[piece.type]), 0);
+    const userToMove = current.moves.length % 2 === (current.color === 'w' ? 0 : 1);
+    return {
+      persona: mind.persona,
+      score,
+      ply: current.moves.length,
+      material,
+      clockMs: userToMove ? current.clocks[side] : remaining(),
+      rivalClockMs: userToMove ? remaining() : current.clocks[current.color],
+    };
+  }, [chess, mind, remaining]);
+
   useEffect(() => {
     if (userTurn || ending) return;
     let cancelled = false;
     let searching = false;
     const started = Date.now();
     const think = async () => {
-      const { moves, elo } = latest.current.game;
+      const { moves, elo, color, clocks } = latest.current.game;
       const last = moves[moves.length - 1];
+      const { persona } = mind;
       const book = bookMove(
         moves.map((move) => move.san),
         elo,
+        Math.random,
+        persona,
       );
       let uci = book ? toUci(new Chess(chess.fen()).move(book)) : null;
+      let choice: OpponentMove | null = null;
+      const before = mind.scores.at(-1) ?? null;
+      const expected = mind.expected && last ? mind.expected === last.uci : null;
       if (!uci) {
         searching = true;
-        const choice = await chooseMove(
+        const draft = { ...mind, scores: [...mind.scores] };
+        choice = await chooseMove(
           engine,
           moves.map((move) => move.uci),
           elo,
           remaining(),
+          Math.random,
+          draft,
         );
         searching = false;
         if (cancelled) return;
-        opponentScore.current = choice?.score ?? null;
+        Object.assign(mind, draft);
         uci = choice?.uci ?? chess.moves({ verbose: true }).map(toUci)[0];
+        if (choice && resigns(persona, mind.scores, captured(chess.fen(), other(color)).lead, moves.length, remaining(), clocks[color])) {
+          await delay(Math.min(remaining() / 4, 1200 + Math.random() * 1500));
+          if (!cancelled) finish(stopped(), 'win', 'resignation');
+          return;
+        }
       }
-      // A beat before replying reads as a move being made; recaptures and book come quicker.
-      const beat = book || last?.san.includes('x') ? 260 + Math.random() * 180 : 380 + Math.random() * 420;
+      const rival = moves.filter((_, i) => i % 2 === (color === 'w' ? 0 : 1)).slice(-5);
+      const beat = thinkTime({
+        persona,
+        ply: moves.length,
+        book: Boolean(book),
+        leftBook: inBook.current && !book,
+        choice,
+        before,
+        expected,
+        clockMs: remaining(),
+        rivalPace: rival.length >= 3 ? rival.reduce((sum, move) => sum + move.spent, 0) / rival.length : null,
+      });
+      inBook.current = Boolean(book);
       await delay(Math.max(0, beat - (Date.now() - started)));
-      if (!cancelled) commit(uci);
+      if (cancelled) return;
+      const state = choice && !offeredDraw.current ? drawState() : null;
+      const offer = state !== null && offersDraw(state, mind.scores);
+      commit(uci);
+      if (offer && !over.current) {
+        offeredDraw.current = true;
+        setDrawOffer('offered');
+      }
     };
     think().catch((error) => {
       console.error('Opponent failed to move', error);
@@ -152,7 +206,7 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
       // The engine may already be analysing the finished game.
       if (searching) engine.stop();
     };
-  }, [userTurn, ending, game.id, engine, chess, commit, remaining]);
+  }, [userTurn, ending, game.id, engine, chess, commit, remaining, mind, drawState, finish, stopped]);
 
   useEffect(() => {
     if (ending) return;
@@ -197,12 +251,23 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
 
   const resign = useCallback(() => finish(stopped(), 'loss', 'resignation'), [finish, stopped]);
 
-  const offerDraw = useCallback(() => {
-    const { game: current } = latest.current;
-    const score = opponentScore.current;
-    if (current.moves.length >= DRAW_MIN_PLIES && score !== null && score <= 10) finish(stopped(), 'draw', 'agreement');
-    else setDrawOffer('declined');
-  }, [finish, stopped]);
+  const drawTimer = useRef(0);
+  useEffect(() => () => clearTimeout(drawTimer.current), []);
 
-  return { game, ending, turn, userTurn, turnStart, destinations, commit, resign, offerDraw, drawOffer };
+  const offerDraw = useCallback(() => {
+    if (drawOffer === 'offered') return finish(stopped(), 'draw', 'agreement');
+    const plies = latest.current.game.moves.length;
+    setDrawOffer('considering');
+    drawTimer.current = window.setTimeout(
+      () => {
+        if (over.current || latest.current.game.moves.length !== plies) return;
+        const state = drawState();
+        if (state && acceptsDraw(state)) finish(stopped(), 'draw', 'agreement');
+        else setDrawOffer('declined');
+      },
+      900 + Math.random() * 1400,
+    );
+  }, [drawOffer, drawState, finish, stopped]);
+
+  return { game, ending, turn, userTurn, turnStart, destinations, commit, resign, offerDraw, drawOffer, persona: mind.persona };
 }

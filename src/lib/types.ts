@@ -64,6 +64,8 @@ export interface GameRecord {
   date: number;
   color: Color;
   elo: number;
+  /** Seed of the opponent's character. */
+  opponent?: string;
   moves: MoveRecord[];
   outcome: Outcome;
   reason: EndReason;
@@ -76,6 +78,8 @@ export interface ActiveGame {
   id: string;
   color: Color;
   elo: number;
+  /** Seed of the opponent's character. */
+  opponent?: string;
   moves: MoveRecord[];
   clocks: Record<Color, number>;
 }

@@ -22,6 +22,7 @@ npm run dev
 ## How it works
 
 - **Opponent strength.** Every rating from 600 to 2800 uses one human-like model. Stockfish scores a handful of candidate moves at a depth that grows with rating, and the opponent usually picks one of the best few, takes obvious captures and mates, and now and then makes a mistake that looked good at first glance. `src/engine/opponent.ts` holds the model and its rating anchors.
+- **Opponent character.** Each game has a named opponent with its own style and opening repertoire (`src/engine/persona.ts`). `src/engine/instinct.ts` adds the habits people play by: following a plan, noticing nearby moves, trading when ahead and pushing passed pawns. `src/engine/conduct.ts` sets how long it thinks and when it resigns or agrees a draw.
 - **Rating.** Standard Elo with K = 32.
 - **Daily streak.** One finished game per calendar day in `America/Los_Angeles`.
 - **Endings.** The last move lands, the kings are marked, and after a pause the result card arrives beside or below the board. `src/lib/ending.ts` holds the timing and the words. The review is worked out in the background from the moment the game ends (`src/useAnalysis.ts`).

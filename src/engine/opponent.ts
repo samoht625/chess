@@ -1,6 +1,8 @@
 import { Chess, type Move } from 'chess.js';
 import type { Engine, PvLine } from './engine.ts';
 import { openingWeight, readPosition, rescues, traitsOf, type Position, type Traits } from './glance.ts';
+import { lure, natural, readInstinct, visibility, type Instinct } from './instinct.ts';
+import { personaFor, skillOf, type Persona } from './persona.ts';
 
 const MATE_SCORE = 2000;
 const SCORE_CAP = 1500;
@@ -9,7 +11,28 @@ export interface OpponentMove {
   uci: string;
   /** Centipawns from the opponent's side, from the search that chose the move. */
   score: number;
+  kind?: Intent['kind'];
+  /** How hard the choice was, 0 to 1. */
+  sharpness?: number;
+  /** Whether the move was a recapture, a free piece or the only move. */
+  reflex?: boolean;
+  /** The reply the opponent expects. */
+  reply?: string;
+  /** Whether the player is in check or under a direct threat. */
+  pressured?: boolean;
 }
+
+/** What one opponent carries from move to move in a game. */
+export interface Mind {
+  persona: Persona;
+  /** Scores of its earlier turns. */
+  scores: number[];
+  /** The reply it expected after its last move. */
+  expected: string | null;
+  clockMs: number;
+}
+
+export const newMind = (persona: Persona): Mind => ({ persona, scores: [], expected: null, clockMs: Infinity });
 
 export interface Level {
   depth: number;
@@ -108,6 +131,7 @@ interface Candidate extends Traits {
   mate: number | null;
   /** How far below the best first-glance move this one looks. */
   glanceLoss: number;
+  reply?: string;
 }
 
 export interface View {
@@ -118,6 +142,25 @@ export interface View {
   depth: number;
   scratch: Chess;
   traits: Map<string, Traits>;
+  mind?: Mind;
+  instinct?: Instinct;
+}
+
+/** Give a view the character and memory of one opponent. */
+export function withMind(view: View, mind: Mind): View {
+  view.mind = mind;
+  view.instinct = readInstinct(view.position, mind.persona);
+  return view;
+}
+
+const skill = (view: View) => (view.mind ? skillOf(view.mind.persona.elo) : 0.5);
+
+/** Human preference for a move, in centipawns. */
+function feel(view: View, c: Candidate, level: Level): number {
+  if (!view.instinct) return 0;
+  // Strong players still have habits, but only among moves of nearly equal value.
+  const weight = Math.max(5, level.temperature * lerp(0.75, 0.4, skill(view)));
+  return clamp(natural(view.instinct, c.move, c, view.candidates[0].score), -2.5, 2.5) * weight;
 }
 
 function traits(view: View, uci: string): Traits {
@@ -143,6 +186,7 @@ function candidate(view: View, line: PvLine): Candidate {
     loss: 0,
     mate: line.mate,
     glanceLoss: view.glance.size ? (glance === undefined ? 300 : Math.max(0, view.glanceTop - glance)) : 0,
+    reply: line.pv[1],
   };
 }
 
@@ -252,11 +296,40 @@ export function sharpness(view: View): number {
   return Math.max(only, misled, hidden, check);
 }
 
+/** How rattled the opponent is after a sudden setback, 0 to 1. */
+function tilt(view: View): number {
+  const scores = view.mind?.scores ?? [];
+  if (!scores.length) return 0;
+  const now = view.candidates[0].score;
+  const before = Math.max(...scores.slice(-2));
+  return clamp((before - now - 120) / 300, 0, 1);
+}
+
+/** 0 with plenty of time, 1 in a time scramble. */
+const scramble = (view: View) => clamp(1 - ((view.mind?.clockMs ?? Infinity) - 10_000) / 50_000, 0, 1);
+
 function errorScale(view: View): number {
   const best = view.candidates[0];
   const decided = clamp(1 - (Math.abs(best.score) - 500) / 800, 0.3, 1);
   const opening = lerp(1, 0.5, openingWeight(view.position));
-  return (0.7 + 0.9 * sharpness(view)) * decided * opening;
+  let mood = 1;
+  if (view.mind) {
+    // Setbacks and the clock unsettle a player. Habits steady weaker players, so they slip a little more often to match.
+    const rattled = 0.4 * (1 - 0.6 * skill(view)) * tilt(view);
+    const balance = 1 + 0.15 * clamp(1 - skill(view) / 0.35, 0, 1);
+    mood = balance + rattled + 0.5 * scramble(view);
+  }
+  return (0.7 + 0.9 * sharpness(view)) * decided * opening * mood;
+}
+
+/** A safe promotion to a queen is hard to pass up. */
+function promotion(view: View, level: Level, random: () => number): Intent | null {
+  const best = view.candidates[0];
+  if (!view.instinct || best.mate !== null) return null;
+  const queens = view.candidates.filter(
+    (c) => c.move.promotion === 'q' && c.risk === 0 && !allowsMate(c) && (c.loss <= 60 || (c.score >= 500 && c.loss <= 300)),
+  );
+  return queens.length && random() < lerp(level.obvious, 1, 0.5) ? { kind: 'play', among: queens.map((c) => c.uci) } : null;
 }
 
 export function decide(view: View, level: Level, random: () => number): Intent {
@@ -271,13 +344,26 @@ export function decide(view: View, level: Level, random: () => number): Intent {
   if (best.mate !== null && best.mate > 0) {
     const mating = view.candidates.filter((c) => c.mate !== null && c.mate > 0 && c.loss <= 20).map((c) => c.uci);
     const winning = view.candidates.some((c) => c.mate === null && c.score >= 500);
-    return !winning || random() < 1 - (1 - level.tactic) / 2 ? { kind: 'play', among: mating } : { kind: 'miss', skip: mating };
+    let chance = 1 - (1 - level.tactic) / 2;
+    if (view.instinct && best.mate > 2) {
+      // Long mates are hard to see through; a checking one is easier.
+      const seen = visibility(view.instinct, best.move, best);
+      chance = clamp(chance - (1 - skill(view)) * 0.08 * (best.mate - 2) + (seen - 0.55) * 0.3, 0.1, 1);
+    }
+    return !winning || random() < chance ? { kind: 'play', among: mating } : { kind: 'miss', skip: mating };
   }
   if (allowsMate(best)) return { kind: 'ordinary' };
+  const queen = promotion(view, level, random);
+  if (queen) return queen;
   if (second.loss >= Math.max(120, level.maxLoss) && Math.abs(best.score) < 900) {
     // A tactic the first glance already favours is found nearly as often as an obvious move.
-    const hidden = clamp(best.glanceLoss / 100, 0, 1);
-    const chance = lerp(lerp(level.obvious, level.tactic, hidden), 1, openingWeight(view.position) * 0.3);
+    let hidden = clamp(best.glanceLoss / 100, 0, 1);
+    if (view.instinct) {
+      // Backward, quiet and far-off moves are the ones people overlook.
+      const seen = visibility(view.instinct, best.move, best);
+      hidden = clamp(hidden + (0.55 - seen) * 0.8, 0, 1);
+    }
+    const chance = lerp(lerp(level.obvious, level.tactic, hidden), 1, openingWeight(view.position) * 0.3) * (1 - 0.15 * scramble(view));
     return random() < chance ? { kind: 'play', among: [best.uci] } : { kind: 'miss', skip: [best.uci] };
   }
   const scale = errorScale(view);
@@ -314,11 +400,36 @@ export function wanted(view: View, level: Level, intent: Intent): string[] {
     .filter(([uci, score]) => !known.has(uci) && top - score <= level.slack + 70)
     .map(([uci, score]) => {
       const t = traits(view, uci);
-      return { uci, t, look: appeal(view.position.legal.get(uci)!, t) - Math.max(0, top - score) };
+      const move = view.position.legal.get(uci)!;
+      const pull = view.instinct ? 40 * Math.log(lure(view.instinct, move, t, view.scratch)) : 0;
+      return { uci, t, look: appeal(move, t) + pull - Math.max(0, top - score) };
     })
     .filter(({ t, look }) => !t.aimless && (level.donate > 0 || !donates(t)) && look >= -level.slack)
     .sort((a, b) => b.look - a.look)
     .slice(0, 6)
+    .map(({ uci }) => uci);
+}
+
+/** Natural-looking moves the engine left out, which a player would still consider. */
+export function considered(view: View, level: Level, intent: Intent): string[] {
+  const instinct = view.instinct;
+  if (!instinct || intent.kind !== 'ordinary' || !view.glance.size || instinct.persona.elo >= 2000) return [];
+  const best = view.candidates[0];
+  if (best.mate !== null) return [];
+  const known = new Set(view.candidates.map((c) => c.uci));
+  const reach = Math.max(40, level.maxLoss);
+  const near = [...view.glance].filter(([uci, score]) => !known.has(uci) && view.glanceTop - score <= reach);
+  return near
+    .sort(([, a], [, b]) => b - a)
+    .slice(0, 10)
+    .map(([uci, score]) => {
+      const t = traits(view, uci);
+      const move = view.position.legal.get(uci)!;
+      return { uci, t, look: natural(instinct, move, t, best.score) - (view.glanceTop - score) / reach };
+    })
+    .filter(({ t, look }) => !t.aimless && !donates(t) && look > 0.3)
+    .sort((a, b) => b.look - a.look)
+    .slice(0, 3)
     .map(({ uci }) => uci);
 }
 
@@ -332,19 +443,25 @@ function pick<T>(items: T[], weight: (item: T) => number, random: () => number):
   return items[items.length - 1];
 }
 
-const tempting = (c: Candidate) => Math.exp((appeal(c.move, c) - c.glanceLoss) / 50);
+const tempting = (view: View) => (c: Candidate) =>
+  Math.exp((appeal(c.move, c) - c.glanceLoss) / 50) * (view.instinct ? lure(view.instinct, c.move, c, view.scratch) : 1);
 
 function ordinary(view: View, level: Level, random: () => number): Candidate {
   const best = view.candidates[0];
   // Openings are played more by habit, so they vary less.
   const habit = lerp(1, 0.6, openingWeight(view.position));
   const limit = level.maxLoss * habit;
-  const temperature = level.temperature * habit;
+  const temperature = level.temperature * habit * (1 + 0.3 * scramble(view));
   const pool = view.candidates
     .filter((c) => c === best || (c.loss <= limit && !c.aimless && !donates(c) && (!allowsMate(c) || allowsMate(best))))
     .map((c) => ({
       c,
-      seen: c.score + c.bias + level.lean * (appeal(c.move, c) - c.bias - Math.min(c.glanceLoss, 150)) + (random() - 0.5) * temperature,
+      seen:
+        c.score +
+        c.bias +
+        feel(view, c, level) * habit +
+        level.lean * (appeal(c.move, c) - c.bias - Math.min(c.glanceLoss, 150)) +
+        (random() - 0.5) * temperature,
     }))
     .sort((a, b) => b.seen - a.seen)
     .slice(0, level.choices);
@@ -362,7 +479,7 @@ function missed(view: View, level: Level, skip: string[], random: () => number):
   const lead = rest[0].score;
   const near = rest.filter((c) => lead - c.score <= level.maxLoss);
   const temptingOnes = near.filter((c) => plausible(c, level));
-  return pick((temptingOnes.length ? temptingOnes : near).slice(0, level.choices), tempting, random);
+  return pick((temptingOnes.length ? temptingOnes : near).slice(0, level.choices), tempting(view), random);
 }
 
 export function finish(view: View, level: Level, intent: Intent, random: () => number): OpponentMove {
@@ -371,7 +488,7 @@ export function finish(view: View, level: Level, intent: Intent, random: () => n
   switch (intent.kind) {
     case 'play': {
       const among = view.candidates.filter((c) => intent.among.includes(c.uci));
-      chosen = pick(among, (c) => Math.exp((c.score + c.bias - best.score) / level.temperature), random);
+      chosen = pick(among, (c) => Math.exp((c.score + c.bias + feel(view, c, level) - best.score) / level.temperature), random);
       break;
     }
     case 'miss':
@@ -384,7 +501,7 @@ export function finish(view: View, level: Level, intent: Intent, random: () => n
       if (!pool.length && intent.kind === 'blunder') pool = errorPool(view, level, ...band(level, 'mistake'), allowDonation);
       // Otherwise settle for a smaller inaccuracy.
       if (!pool.length) pool = errorPool(view, level, Math.round(level.maxLoss / 2), mistakeMin(level) - 1);
-      chosen = pool.length ? pick(pool, tempting, random) : ordinary(view, level, random);
+      chosen = pool.length ? pick(pool, tempting(view), random) : ordinary(view, level, random);
       break;
     }
     case 'ordinary':
@@ -395,7 +512,29 @@ export function finish(view: View, level: Level, intent: Intent, random: () => n
       throw new Error(`Unknown intent ${never}`);
     }
   }
-  return { uci: chosen.uci, score: best.score };
+  if (!view.mind) return { uci: chosen.uci, score: best.score };
+  // People queen unless another piece is clearly better.
+  if (chosen.move.promotion && chosen.move.promotion !== 'q') {
+    const queen = view.candidates.find((c) => c.uci === chosen.uci.slice(0, 4) + 'q');
+    if (queen && queen.score >= chosen.score - 50) chosen = queen;
+  }
+  const { position } = view;
+  const recapture = Boolean(position.last?.captured && chosen.move.captured && chosen.move.to === position.last.to);
+  const reflex =
+    view.candidates.length === 1 ||
+    recapture ||
+    chosen.mate === 1 ||
+    (intent.kind === 'play' && chosen.gain >= 2) ||
+    (position.board.isCheck() && position.legal.size <= 3);
+  return {
+    uci: chosen.uci,
+    score: best.score,
+    kind: intent.kind,
+    sharpness: sharpness(view),
+    reflex,
+    reply: chosen.reply,
+    pressured: position.board.isCheck() || position.hanging.size > 0,
+  };
 }
 
 /** Choose a move from already searched lines. */
@@ -410,10 +549,12 @@ export async function chooseMove(
   elo: number,
   clockMs = Infinity,
   random: () => number = Math.random,
+  mind: Mind = newMind(personaFor(elo, `${Math.floor(random() * 1e9)}`)),
 ): Promise<OpponentMove | null> {
   const level = levelFor(elo);
   const position = readPosition(moves);
   if (!position.legal.size) return null;
+  mind.clockMs = clockMs;
   const started = Date.now();
   const budget = Math.min(level.time, Math.max(40, clockMs / 25));
   const left = () => Math.max(20, budget - (Date.now() - started));
@@ -433,8 +574,21 @@ export async function chooseMove(
   const deep = await engine.search({ moves, limit: { depth: level.depth, movetime: left() * 0.85 }, multiPv, consistent: true });
   const view = makeView(position, deep.lines, glance?.lines);
   if (!view.candidates.length) return deep.best ? { uci: deep.best, score: 0 } : null;
-  const intent = decide(view, level, random);
-  const extra = deep.stopped ? [] : wanted(view, level, intent);
+  withMind(view, mind);
+  let intent = decide(view, level, random);
+  let extra = deep.stopped ? [] : wanted(view, level, intent);
+  if (!extra.length && !deep.stopped && left() > budget * 0.3) extra = considered(view, level, intent);
+  if (!deep.stopped) {
+    for (const [uci, move] of position.legal) {
+      const habit = move.promotion === 'q' || (move.san.startsWith('O') && intent.kind === 'ordinary');
+      if (habit && !extra.includes(uci) && !view.candidates.some((c) => c.uci === uci)) extra = [...extra, uci];
+    }
+  }
+  const top = view.candidates[0];
+  if (!deep.stopped && top.move.promotion && top.move.promotion !== 'q') {
+    const queen = top.uci.slice(0, 4) + 'q';
+    if (!view.candidates.some((c) => c.uci === queen)) extra = [...extra, queen];
+  }
   if (extra.length) {
     const searchmoves = [view.candidates[0].uci, ...extra];
     const more = await engine.search({
@@ -445,6 +599,10 @@ export async function chooseMove(
       consistent: true,
     });
     if (more.lines[0]?.depth >= Math.min(view.depth, 3)) addLines(view, more.lines);
+    if (intent.kind !== 'play' && intent.kind !== 'miss') intent = promotion(view, level, random) ?? intent;
   }
-  return finish(view, level, intent, random);
+  const choice = finish(view, level, intent, random);
+  mind.scores.push(choice.score);
+  mind.expected = choice.reply ?? null;
+  return choice;
 }

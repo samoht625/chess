@@ -8,7 +8,7 @@ import type { Streak } from '../lib/streak.ts';
 import type { ActiveGame, EndReason, GameRecord, MoveRecord, Outcome } from '../lib/types.ts';
 import type { Analysis } from '../useAnalysis.ts';
 import { useEnding } from '../useEnding.ts';
-import { useGame } from '../useGame.ts';
+import { useGame, type DrawOffer } from '../useGame.ts';
 import { PORTRAIT, useMedia } from '../useMedia.ts';
 import { Board } from './Board.tsx';
 import { Clock } from './Clock.tsx';
@@ -19,6 +19,12 @@ import { PlayerBar } from './PlayerBar.tsx';
 
 /** Space around the board while it shares a portrait screen with the result. */
 const RESULT_MARGIN = 14;
+
+const DRAW_TEXT: Record<Exclude<DrawOffer, 'idle'>, (name: string) => string> = {
+  considering: () => 'Considering draw…',
+  declined: () => 'Draw declined',
+  offered: (name) => `${name} offers a draw`,
+};
 
 export interface Result {
   record: GameRecord;
@@ -62,7 +68,7 @@ export function Game({
   onRematch,
   onNewGame,
 }: Props) {
-  const { game, ending, turn, userTurn, turnStart, destinations, commit, resign, offerDraw, drawOffer } = useGame({
+  const { game, ending, turn, userTurn, turnStart, destinations, commit, resign, offerDraw, drawOffer, persona } = useGame({
     initial,
     engine,
     onChange,
@@ -157,7 +163,7 @@ export function Game({
   const bar = (side: typeof color) => (
     <PlayerBar
       className={side === orientation ? 'area-bottom' : 'area-top'}
-      name={side === color ? 'Tido' : 'Stockfish'}
+      name={side === color ? 'Tido' : persona.name}
       rating={side !== color ? game.elo : result && !revealed ? result.record.ratingBefore : rating}
       color={side}
       fen={fen}
@@ -177,7 +183,9 @@ export function Game({
       data-turn={ending ? 'over' : userTurn ? 'user' : 'engine'}
       onClick={dismissOutside}
     >
-      <h1 className="visually-hidden">Game against Stockfish {game.elo}</h1>
+      <h1 className="visually-hidden">
+        Game against {persona.name} {game.elo}
+      </h1>
       <div className="area-board">
         <Board
           fen={fen}
@@ -199,7 +207,7 @@ export function Game({
               {ending ? 'Final position' : 'Back to live'}
             </button>
           )}
-          {live && !ending && drawOffer === 'declined' && <span role="status">Draw declined</span>}
+          {live && !ending && drawOffer !== 'idle' && <span role="status">{DRAW_TEXT[drawOffer](persona.name)}</span>}
         </div>
         <MoveList moves={moves} current={count} onSelect={(next) => setViewed(next === moves.length ? null : next)} />
       </section>
@@ -223,9 +231,15 @@ export function Game({
             <Icon name={sound ? 'sound' : 'muted'} />
             <span>{sound ? 'Sound' : 'Muted'}</span>
           </button>
-          <button type="button" onClick={offerDraw} disabled={!userTurn || drawOffer === 'declined'} aria-label="Offer a draw">
+          <button
+            type="button"
+            className={drawOffer === 'offered' ? 'accept' : undefined}
+            onClick={offerDraw}
+            disabled={!userTurn || drawOffer === 'declined' || drawOffer === 'considering'}
+            aria-label={drawOffer === 'offered' ? 'Accept the draw' : 'Offer a draw'}
+          >
             <Icon name="draw" />
-            <span>Draw</span>
+            <span>{drawOffer === 'offered' ? 'Accept' : 'Draw'}</span>
           </button>
           <button
             type="button"

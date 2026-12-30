@@ -750,6 +750,10 @@ h2 {
   opacity: 0.45;
 }
 
+.actions .accept {
+  color: var(--accent);
+}
+
 .actions .danger {
   background: #b9432a;
   color: #fffdf7;
