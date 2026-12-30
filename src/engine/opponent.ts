@@ -322,6 +322,16 @@ function errorScale(view: View): number {
   return (0.7 + 0.9 * sharpness(view)) * decided * opening * mood;
 }
 
+/** A safe promotion to a queen is hard to pass up. */
+function promotion(view: View, level: Level, random: () => number): Intent | null {
+  const best = view.candidates[0];
+  if (!view.instinct || best.mate !== null) return null;
+  const queens = view.candidates.filter(
+    (c) => c.move.promotion === 'q' && c.risk === 0 && !allowsMate(c) && (c.loss <= 60 || (c.score >= 500 && c.loss <= 300)),
+  );
+  return queens.length && random() < lerp(level.obvious, 1, 0.5) ? { kind: 'play', among: queens.map((c) => c.uci) } : null;
+}
+
 export function decide(view: View, level: Level, random: () => number): Intent {
   const [best, second] = view.candidates;
   if (!second) return { kind: 'play', among: [best.uci] };
@@ -343,11 +353,8 @@ export function decide(view: View, level: Level, random: () => number): Intent {
     return !winning || random() < chance ? { kind: 'play', among: mating } : { kind: 'miss', skip: mating };
   }
   if (allowsMate(best)) return { kind: 'ordinary' };
-  if (view.instinct) {
-    // A safe promotion to a queen is hard to pass up.
-    const queens = view.candidates.filter((c) => c.move.promotion === 'q' && c.loss <= 60 && c.risk === 0);
-    if (queens.length && random() < lerp(level.obvious, 1, 0.5)) return { kind: 'play', among: queens.map((c) => c.uci) };
-  }
+  const queen = promotion(view, level, random);
+  if (queen) return queen;
   if (second.loss >= Math.max(120, level.maxLoss) && Math.abs(best.score) < 900) {
     // A tactic the first glance already favours is found nearly as often as an obvious move.
     let hidden = clamp(best.glanceLoss / 100, 0, 1);
@@ -406,7 +413,7 @@ export function wanted(view: View, level: Level, intent: Intent): string[] {
 /** Natural-looking moves the engine left out, which a player would still consider. */
 export function considered(view: View, level: Level, intent: Intent): string[] {
   const instinct = view.instinct;
-  if (!instinct || intent.kind !== 'ordinary' || !view.glance.size) return [];
+  if (!instinct || intent.kind !== 'ordinary' || !view.glance.size || instinct.persona.elo >= 2000) return [];
   const best = view.candidates[0];
   if (best.mate !== null) return [];
   const known = new Set(view.candidates.map((c) => c.uci));
@@ -568,7 +575,7 @@ export async function chooseMove(
   const view = makeView(position, deep.lines, glance?.lines);
   if (!view.candidates.length) return deep.best ? { uci: deep.best, score: 0 } : null;
   withMind(view, mind);
-  const intent = decide(view, level, random);
+  let intent = decide(view, level, random);
   let extra = deep.stopped ? [] : wanted(view, level, intent);
   if (!extra.length && !deep.stopped && left() > budget * 0.3) extra = considered(view, level, intent);
   if (!deep.stopped) {
@@ -592,6 +599,7 @@ export async function chooseMove(
       consistent: true,
     });
     if (more.lines[0]?.depth >= Math.min(view.depth, 3)) addLines(view, more.lines);
+    if (intent.kind !== 'play' && intent.kind !== 'miss') intent = promotion(view, level, random) ?? intent;
   }
   const choice = finish(view, level, intent, random);
   mind.scores.push(choice.score);
