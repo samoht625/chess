@@ -211,7 +211,8 @@ test('stronger opponents resign sooner and draws depend on the position', () => 
     return hits / 500;
   };
   assert.ok(rate(2400, -800, -6) > 0.1);
-  assert.equal(rate(800, -800, -6), 0);
+  assert.equal(rate(800, -800, -5), 0);
+  assert.ok(rate(800, -1200, -12) > 0);
   assert.equal(rate(2400, 0, 0), 0);
   const state = { persona: personaFor(1600, 'draw'), ply: 70, material: 20, clockMs: 300_000, rivalClockMs: 300_000 };
   assert.ok(acceptsDraw({ ...state, score: -300 }));

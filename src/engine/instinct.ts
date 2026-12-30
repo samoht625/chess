@@ -201,7 +201,7 @@ export function natural(instinct: Instinct, move: Move, t: Traits, score: number
       break;
     }
     case 'k': {
-      if (move.san.startsWith('O')) feel += 0.9;
+      if (move.san.startsWith('O')) feel += 1.2;
       else if (phase > 0.4 && instinct.queens) {
         if (!position.board.isCheck()) feel -= 0.5 + 0.3 * Math.max(0, -persona.aggression);
         if (position.canCastle) feel -= 0.6;
@@ -217,7 +217,13 @@ export function natural(instinct: Instinct, move: Move, t: Traits, score: number
     }
   }
 
-  if (move.promotion && move.promotion !== 'q') feel -= 2;
+  if (move.promotion === 'q') feel += 1.5;
+  else if (move.promotion) feel -= 2;
+  // With a big lead, people make progress instead of marking time.
+  if (lead >= 5 && score >= 400 && phase < 0.4) {
+    if (move.piece === 'p' || move.captured) feel += 0.5;
+    else if (move.piece !== 'k' && !t.check) feel -= 0.3;
+  }
   if (instinct.pressed.includes(move.from)) feel += 0.4;
 
   // Shuffling the same piece back and forth feels pointless.

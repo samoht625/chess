@@ -39,7 +39,7 @@ export function thinkTime(moment: Moment, random: () => number = Math.random): n
     ms = 380 * spread(random, 0.25);
   } else {
     const sharp = choice?.sharpness ?? 0.3;
-    ms = 850 + 1300 * sharp * lerp(0.7, 1.2, skill);
+    ms = 750 + 1100 * sharp * lerp(0.7, 1.2, skill);
     if (choice?.pressured) ms += 350;
     if (moment.leftBook) ms += 500;
     if (moment.expected === true) ms *= 0.7;
@@ -76,14 +76,14 @@ export function resigns(
   if (ply < 30) return false;
   const skill = skillOf(persona.elo);
   // Beginners play on until the board is nearly bare; masters resign once it is clearly lost.
-  const threshold = lerp(1300, 450, skill) + 250 * persona.grit;
-  const patience = Math.round(lerp(7, 3, skill) + 2 * persona.grit);
+  const threshold = lerp(700, 300, skill) + 150 * persona.grit;
+  const patience = Math.round(lerp(6, 3, skill) + 2 * persona.grit);
   if (scores.length < patience) return false;
   if (!scores.slice(-patience).every((score) => score <= -threshold)) return false;
-  if (lead > -lerp(8, 3, skill)) return false;
+  if (lead > -(lerp(7, 2.5, skill) + 1.5 * persona.grit)) return false;
   // A flagging rival is a reason to keep going.
   if (rivalClockMs < 30_000 && clockMs > rivalClockMs) return false;
-  const chance = lerp(0.12, 0.5, skill) * (1.3 - persona.grit);
+  const chance = lerp(0.15, 0.6, skill) * (1.4 - persona.grit);
   return random() < chance;
 }
 

@@ -159,7 +159,7 @@ const skill = (view: View) => (view.mind ? skillOf(view.mind.persona.elo) : 0.5)
 function feel(view: View, c: Candidate, level: Level): number {
   if (!view.instinct) return 0;
   // Strong players still have habits, but only among moves of nearly equal value.
-  const weight = Math.max(6, level.temperature * lerp(0.75, 0.45, skill(view)));
+  const weight = Math.max(5, level.temperature * lerp(0.75, 0.4, skill(view)));
   return clamp(natural(view.instinct, c.move, c, view.candidates[0].score), -2.5, 2.5) * weight;
 }
 
@@ -314,9 +314,10 @@ function errorScale(view: View): number {
   const opening = lerp(1, 0.5, openingWeight(view.position));
   let mood = 1;
   if (view.mind) {
-    // Setbacks and the clock unsettle a player; calm stretches are steadier to make up for it.
-    const rattled = 0.45 * (1 - 0.6 * skill(view)) * tilt(view);
-    mood = 0.95 + rattled + 0.5 * scramble(view);
+    // Setbacks and the clock unsettle a player. Habits steady weaker players, so they slip a little more often to match.
+    const rattled = 0.4 * (1 - 0.6 * skill(view)) * tilt(view);
+    const balance = 1 + 0.15 * clamp(1 - skill(view) / 0.35, 0, 1);
+    mood = balance + rattled + 0.5 * scramble(view);
   }
   return (0.7 + 0.9 * sharpness(view)) * decided * opening * mood;
 }
@@ -342,6 +343,11 @@ export function decide(view: View, level: Level, random: () => number): Intent {
     return !winning || random() < chance ? { kind: 'play', among: mating } : { kind: 'miss', skip: mating };
   }
   if (allowsMate(best)) return { kind: 'ordinary' };
+  if (view.instinct) {
+    // A safe promotion to a queen is hard to pass up.
+    const queens = view.candidates.filter((c) => c.move.promotion === 'q' && c.loss <= 60 && c.risk === 0);
+    if (queens.length && random() < lerp(level.obvious, 1, 0.5)) return { kind: 'play', among: queens.map((c) => c.uci) };
+  }
   if (second.loss >= Math.max(120, level.maxLoss) && Math.abs(best.score) < 900) {
     // A tactic the first glance already favours is found nearly as often as an obvious move.
     let hidden = clamp(best.glanceLoss / 100, 0, 1);
@@ -565,6 +571,12 @@ export async function chooseMove(
   const intent = decide(view, level, random);
   let extra = deep.stopped ? [] : wanted(view, level, intent);
   if (!extra.length && !deep.stopped && left() > budget * 0.3) extra = considered(view, level, intent);
+  if (!deep.stopped) {
+    for (const [uci, move] of position.legal) {
+      const habit = move.promotion === 'q' || (move.san.startsWith('O') && intent.kind === 'ordinary');
+      if (habit && !extra.includes(uci) && !view.candidates.some((c) => c.uci === uci)) extra = [...extra, uci];
+    }
+  }
   const top = view.candidates[0];
   if (!deep.stopped && top.move.promotion && top.move.promotion !== 'q') {
     const queen = top.uci.slice(0, 4) + 'q';
