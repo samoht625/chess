@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test scripts/*.test.ts",
     "smoke": "node scripts/smoke.mjs",
-    "calibrate": "node scripts/calibrate.ts"
+    "calibrate": "node scripts/calibrate.ts",
+    "e2e": "node scripts/e2e.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "6.0.1",

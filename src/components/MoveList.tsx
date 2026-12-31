@@ -7,11 +7,14 @@ interface Props {
   current: number;
   onSelect: (count: number) => void;
   tags?: Map<number, Tag>;
+  /** Index of the lesson on each move that has one. */
+  lessons?: Map<number, number>;
+  onLesson?: (index: number) => void;
 }
 
 export const tagClass = (tag: Tag) => `tag-${tag.toLowerCase().replace(' ', '-')}`;
 
-export const MoveList = memo(function MoveList({ moves, current, onSelect, tags }: Props) {
+export const MoveList = memo(function MoveList({ moves, current, onSelect, tags, lessons, onLesson }: Props) {
   const ref = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const list = ref.current;
@@ -41,6 +44,24 @@ export const MoveList = memo(function MoveList({ moves, current, onSelect, tags 
             const move = moves[ply];
             if (!move) return null;
             const tag = tags?.get(ply);
+            const lesson = lessons?.get(ply);
+            if (lesson !== undefined && tag) {
+              return (
+                <span key={ply} className="lesson-cell">
+                  <button type="button" aria-current={current === ply + 1 ? 'step' : undefined} onClick={() => onSelect(ply + 1)}>
+                    {move.san}
+                  </button>
+                  <button
+                    type="button"
+                    className={`lesson-link ${tagClass(tag)}`}
+                    aria-label={`Open lesson ${lesson + 1}`}
+                    onClick={() => onLesson?.(lesson)}
+                  >
+                    {lesson + 1}
+                  </button>
+                </span>
+              );
+            }
             return (
               <button
                 key={ply}

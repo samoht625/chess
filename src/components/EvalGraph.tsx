@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Review } from '../lib/types.ts';
-import { winPercent } from '../review/analyze.ts';
+import { winPercent } from '../review/score.ts';
 import { moveNumber } from '../review/walkthrough.ts';
 import { tagClass } from './MoveList.tsx';
 
@@ -21,7 +21,7 @@ export function EvalGraph({ review, current, selected, onSelect, onMistake }: Pr
   );
   const path = points.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(1)}`).join(' ');
   return (
-    <div className="area-graph graph">
+    <div className="graph">
       <svg
         viewBox="0 0 100 100"
         preserveAspectRatio="none"

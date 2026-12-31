@@ -53,7 +53,7 @@ function bell(at: number, pitch: number, duration: number, volume: number) {
   tone(at, pitch * 2, pitch * 1.998, duration * 0.55, volume * 0.28, 'sine', 0.008);
 }
 
-export type Sound = 'move' | 'capture' | 'check' | 'low-time' | Outcome;
+export type Sound = 'move' | 'capture' | 'check' | 'low-time' | 'found' | 'miss' | Outcome;
 
 export function play(sound: Sound) {
   if (!enabled || context?.state !== 'running') return;
@@ -80,6 +80,11 @@ export function play(sound: Sound) {
     case 'draw':
       bell(now, 440, 0.8, 0.09);
       return bell(now + 0.2, 329.63, 1.1, 0.09);
+    case 'found':
+      bell(now + 0.06, 587.33, 0.5, 0.055);
+      return bell(now + 0.16, 880, 0.7, 0.055);
+    case 'miss':
+      return knock(now + 0.05, 105, 0.34);
     case 'low-time':
       return tone(now, 880, 878, 0.12, 0.08, 'triangle');
     default: {

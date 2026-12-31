@@ -3,24 +3,9 @@ import { type CSSProperties, memo, type PointerEvent, useEffect, useRef, useStat
 import { type BoardPiece, PIECE_NAME, piecesOf } from '../lib/chess.ts';
 import type { KingMark } from '../lib/ending.ts';
 import type { Color } from '../lib/types.ts';
+import type { Arrow, Mark, Ring, Swing } from '../review/marks.ts';
 import { EmblemIcon } from './EmblemIcon.tsx';
 import { Piece } from './Piece.tsx';
-
-export type Tone = 'played' | 'best';
-
-export interface Arrow {
-  from: Square;
-  to: Square;
-  tone: Tone;
-  /** The move is already on the board, so keep its arrow under the piece that made it. */
-  made?: boolean;
-}
-
-export interface Mark {
-  square: Square;
-  tone: Tone;
-  text: string;
-}
 
 export interface Destination {
   to: Square;
@@ -37,7 +22,15 @@ interface Props {
   destinations?: Map<Square, Destination[]>;
   onMove?: (uci: string) => void;
   arrows?: Arrow[];
-  mark?: Mark | null;
+  marks?: Mark[];
+  rings?: Ring[];
+  swing?: Swing | null;
+  /** The board waits for an answer. */
+  awaiting?: boolean;
+  /** Called when the board is touched while it takes no moves. */
+  onTouch?: () => void;
+  /** For a board under review: a move may be refused, and a drag ends when the position or layout changes. */
+  reviewing?: boolean;
   /** The game ended on this position, so its last move slides more slowly. */
   final?: boolean;
   kings?: KingMark[];
@@ -50,6 +43,7 @@ interface TrackedPiece extends BoardPiece {
 const FILES = 'abcdefgh';
 const DRAG_THRESHOLD = 4;
 const PROMOTIONS: PieceSymbol[] = ['q', 'n', 'r', 'b'];
+const NONE: never[] = [];
 
 let nextId = 1;
 
@@ -119,8 +113,13 @@ export const Board = memo(function Board({
   checkSquare,
   destinations,
   onMove,
-  arrows = [],
-  mark,
+  arrows = NONE,
+  marks = NONE,
+  rings = NONE,
+  swing = null,
+  awaiting = false,
+  onTouch,
+  reviewing = false,
   final = false,
   kings = [],
 }: Props) {
@@ -131,13 +130,15 @@ export const Board = memo(function Board({
   const [dropped, setDropped] = useState<Square | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
+  const shownFen = useRef(fen);
+  shownFen.current = fen;
 
   let pieces = tracked.pieces;
   if (tracked.fen !== fen) {
     pieces = track(tracked.pieces, fen);
     setTracked({ fen, pieces });
     setPromotion(null);
-    if (selected && !pieces.some((piece) => piece.square === selected)) setSelected(null);
+    if (selected && (reviewing || !pieces.some((piece) => piece.square === selected))) setSelected(null);
   }
 
   if (!destinations && (selected || promotion)) {
@@ -161,13 +162,50 @@ export const Board = memo(function Board({
     }
   });
 
+  useEffect(() => {
+    if (!reviewing) return;
+    const release = () => {
+      if (!drag.current) return;
+      const now = boardRef.current?.getBoundingClientRect();
+      const { rect } = drag.current;
+      if (now && Math.abs(now.width - rect.width) < 1 && Math.abs(now.left - rect.left) < 1 && Math.abs(now.top - rect.top) < 1) return;
+      settle(drag.current);
+      drag.current = null;
+      setHover(null);
+      setSelected(null);
+    };
+    window.addEventListener('resize', release);
+    return () => {
+      window.removeEventListener('resize', release);
+      if (drag.current) {
+        settle(drag.current);
+        drag.current = null;
+        setHover(null);
+      }
+    };
+  }, [reviewing, fen, orientation]);
+
+  /** A refused move leaves the position as it was, so put a dragged piece back. */
+  const submit = (uci: string) => {
+    onMove?.(uci);
+    if (!reviewing) return;
+    requestAnimationFrame(() => {
+      const held = boardRef.current?.querySelector<HTMLElement>(`[data-square="${uci.slice(0, 2)}"]`);
+      if (held && shownFen.current === fen) {
+        held.style.transform = place(uci.slice(0, 2), orientation).transform as string;
+        setPromotion(null);
+        setDropped(null);
+      }
+    });
+  };
+
   const tryMove = (from: Square, to: Square, viaDrag: boolean): boolean => {
     const destination = destinations?.get(from)?.find((candidate) => candidate.to === to);
     if (!destination) return false;
     setSelected(null);
     setDropped(viaDrag ? to : null);
     if (destination.promotion) setPromotion({ from, to });
-    else onMove?.(from + to);
+    else submit(from + to);
     return true;
   };
 
@@ -178,6 +216,7 @@ export const Board = memo(function Board({
   };
 
   const onPointerDown = (event: PointerEvent) => {
+    if (onTouch && !destinations && event.button === 0) return onTouch();
     if (!destinations || promotion || event.button !== 0 || drag.current) return;
     const rect = boardRef.current!.getBoundingClientRect();
     const square = locate(event, rect);
@@ -247,7 +286,7 @@ export const Board = memo(function Board({
   return (
     <div
       ref={boardRef}
-      className={`board${destinations ? ' interactive' : ''}${final ? ' final' : ''}`}
+      className={`board${destinations ? ' interactive' : ''}${final ? ' final' : ''}${onTouch ? ' touchable' : ''}`}
       role="img"
       aria-label={`Chess board, ${orientation === 'w' ? 'White' : 'Black'} at the bottom`}
       onPointerDown={onPointerDown}
@@ -293,12 +332,30 @@ export const Board = memo(function Board({
       {targets.map(({ to, capture }) => (
         <div key={to} className={`square ${capture ? 'target-capture' : 'target'}`} style={place(to, orientation)} />
       ))}
+      {rings.map(({ square, tone }) => (
+        <div key={square} className={`square ring ${tone}`} data-ring={`${tone}:${square}`} style={place(square, orientation)} />
+      ))}
       {arrows.some(({ made }) => !made) && <Arrows arrows={arrows.filter(({ made }) => !made)} orientation={orientation} />}
-      {mark && (
-        <div className="square mark-holder" style={place(mark.square, orientation)}>
-          <span className={`mark ${mark.tone}`}>{mark.text}</span>
+      {marks.map((mark, index) => {
+        const twice = marks.findIndex(({ square }) => square === mark.square) < index;
+        const left = twice || entersFromTopRight(mark.square, arrows, orientation);
+        return (
+          <div key={mark.square + mark.text} className="square mark-holder" style={place(mark.square, orientation)}>
+            <span className={`mark ${mark.tone}${left ? ' left' : ''}`} data-mark={`${mark.tone}:${mark.square}`}>
+              {mark.text}
+            </span>
+          </div>
+        );
+      })}
+      {swing && (
+        <div key={`${swing.square}${fen}`} className="square mark-holder" style={place(swing.square, orientation)}>
+          <span className={`swing${swing.points > 0 ? ' gain' : ''}`}>
+            {swing.points > 0 ? '+' : '−'}
+            {Math.abs(swing.points)}
+          </span>
         </div>
       )}
+      {awaiting && <div className="awaiting" />}
       {kings.map(({ square, tone, emblem }) => (
         <div key={square} className="square mark-holder" style={place(square, orientation)}>
           <span className={`mark king-badge ${tone}`} data-emblem={emblem}>
@@ -310,7 +367,7 @@ export const Board = memo(function Board({
         <PromotionPicker
           square={promotion.to}
           orientation={orientation}
-          onPick={(type) => onMove?.(promotion.from + promotion.to + type)}
+          onPick={(type) => submit(promotion.from + promotion.to + type)}
           onCancel={cancelPromotion}
         />
       )}
@@ -318,26 +375,39 @@ export const Board = memo(function Board({
   );
 });
 
+/** Whether an arrow comes into this square through its top right corner, where a mark would sit. */
+function entersFromTopRight(square: Square, arrows: Arrow[], orientation: Color): boolean {
+  const b = position(square, orientation);
+  return arrows.some(({ from, to, made }) => {
+    if (made || to !== square) return false;
+    const a = position(from, orientation);
+    return a.x > b.x && a.y < b.y;
+  });
+}
+
 function Arrows({ arrows, orientation }: { arrows: Arrow[]; orientation: Color }) {
   return (
     <svg className={`arrows${arrows[0].made ? ' made' : ''}`} viewBox="0 0 8 8" aria-hidden="true">
-      {arrows.map(({ from, to, tone, made }) => {
+      {arrows.map(({ from, to, tone, made, style }) => {
         const a = position(from, orientation);
         const b = position(to, orientation);
         const length = Math.hypot(b.x - a.x, b.y - a.y);
         const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
         // A made move leaves its origin empty and its head must show beside the piece.
+        const thin = style === 'threat';
         const tail = made ? 0 : 0.32;
-        const tip = length - (made ? 0.34 : 0.08);
-        const neck = tip - 0.36;
-        const half = 0.085;
+        const tip = length - (made ? 0.34 : thin ? 0.3 : 0.08);
+        const neck = tip - (thin ? 0.27 : 0.36);
+        const wing = thin ? 0.18 : 0.25;
+        const half = thin ? 0.055 : 0.085;
         return (
           <path
-            key={`${from}${to}${tone}`}
-            className={`arrow ${tone}`}
+            key={`${from}${to}${tone}${style ?? ''}`}
+            className={`arrow ${tone}${style ? ` ${style}` : ''}`}
             data-arrow={`${tone}:${from}${to}`}
+            data-style={style ?? (made ? 'made' : 'next')}
             transform={`translate(${a.x + 0.5} ${a.y + 0.5}) rotate(${angle})`}
-            d={`M${tail} ${-half}H${neck}V-.25L${tip} 0L${neck} .25V${half}H${tail}A${half} ${half} 0 0 1 ${tail} ${-half}Z`}
+            d={`M${tail} ${-half}H${neck}V${-wing}L${tip} 0L${neck} ${wing}V${half}H${tail}A${half} ${half} 0 0 1 ${tail} ${-half}Z`}
           />
         );
       })}

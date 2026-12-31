@@ -28,6 +28,33 @@ export interface Score {
 
 export type Tag = 'Blunder' | 'Mistake' | 'Missed Win' | 'Inaccuracy';
 
+/** Which questions a lesson asks: punished asks for the reply first. */
+export type Kind = 'punished' | 'missed' | 'quiet';
+
+export type PatternId =
+  | 'walked-into-mate'
+  | 'fork'
+  | 'missed-their-tactic'
+  | 'allowed-check'
+  | 'piece-chased'
+  | 'hung-piece'
+  | 'took-defended'
+  | 'removed-guard'
+  | 'ignored-threat'
+  | 'opened-line'
+  | 'missed-mate'
+  | 'no-recapture'
+  | 'missed-free-piece'
+  | 'missed-fork'
+  | 'missed-tactic'
+  | 'king-in-middle'
+  | 'king-cover'
+  | 'behind-in-development'
+  | 'lost-ground'
+  | 'traded-soon'
+  | 'drift'
+  | 'endgame-slip';
+
 export interface Moment {
   /** Index of Tido's move in the game. */
   ply: number;
@@ -37,6 +64,7 @@ export interface Moment {
   problem: string;
   /** What the better move does, in words that `bestLine` shows on the board. */
   solution: string;
+  /** The habit that prevents this kind of mistake. */
   lesson: string;
   bestSan: string;
   before: Score;
@@ -45,10 +73,32 @@ export interface Moment {
   bestLine: string[];
   /** Engine line in UCI that punishes the move played, starting with the opponent's answer. */
   refutationLine: string[];
+  kind: Kind;
+  pattern: PatternId;
+  /** The pattern's line, filled in for this game. */
+  happened: string;
+  /** Where the move played leads, in a few words. */
+  playedOutcome: string;
+  /** Where the better move leads, in a few words. */
+  betterOutcome: string;
+}
+
+/** `clean`: right first time. `helped`: after a hint or a miss. `shown`: he asked to see it. */
+export type Answer = 'clean' | 'helped' | 'shown';
+
+export interface LessonResult {
+  /** Question 1, where it was asked. */
+  reply?: Answer;
+  /** Question 2. */
+  better: Answer;
+  tries: number;
+  hints: number;
+  /** When question 2 ended. */
+  at: number;
 }
 
 /** Raise this when `Review` changes shape, so saved games are analysed again. */
-export const REVIEW_VERSION = 2;
+export const REVIEW_VERSION = 3;
 
 export interface Review {
   version: number;
@@ -57,6 +107,8 @@ export interface Review {
   /** One score per position, starting with the initial one. */
   scores: Score[];
   accuracy: number;
+  /** The engine's preferred move, in SAN, by ply, for each of his moves that lost ground. */
+  preferred?: Record<number, string>;
 }
 
 export interface GameRecord {
@@ -72,6 +124,10 @@ export interface GameRecord {
   ratingBefore: number;
   ratingAfter: number;
   review?: Review;
+  /** How he did in each lesson, by the index of its moment. The first result is kept. */
+  lessons?: (LessonResult | null)[];
+  /** When the recap was first reached with every lesson finished. */
+  reviewed?: number;
 }
 
 export interface ActiveGame {

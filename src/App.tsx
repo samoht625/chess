@@ -46,11 +46,12 @@ export function App() {
     };
   }, []);
 
-  const reviewed = useCallback(
-    (id: string, review: ReviewData) =>
-      update({ games: latest.current.games.map((game) => (game.id === id ? { ...game, review } : game)) }),
+  const changeGame = useCallback(
+    (id: string, change: (game: GameRecord) => GameRecord) =>
+      update({ games: latest.current.games.map((game) => (game.id === id ? change(game) : game)) }),
     [update],
   );
+  const reviewed = useCallback((id: string, review: ReviewData) => changeGame(id, (game) => ({ ...game, review })), [changeGame]);
 
   const { analysis, analyze, cancel } = useAnalysis(engine, reviewed);
 
@@ -137,13 +138,21 @@ export function App() {
       <Review
         key={record.id}
         record={record}
+        games={saved.games}
+        engine={engine}
         streak={saved.streak}
         analysis={analysis?.id === record.id ? analysis : null}
         onAnalyze={analyze}
+        onSave={changeGame}
         onRematch={() => rematch(record)}
         onExit={toSetup}
       />
     );
   }
-  return <Setup saved={saved} onUpdate={update} onStart={start} onOpenGame={(id) => setScreen({ kind: 'review', id })} />;
+  const openGame = (id: string) => {
+    // Reviewing a game that is already analysed needs the engine to itself.
+    if (latest.current.games.find((game) => game.id === id)?.review) cancel();
+    setScreen({ kind: 'review', id });
+  };
+  return <Setup saved={saved} onUpdate={update} onStart={start} onOpenGame={openGame} />;
 }

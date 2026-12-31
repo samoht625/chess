@@ -1,8 +1,8 @@
 # Chess
 
-Single-player chess at [chess.tido.site](https://chess.tido.site). Ten minutes each against Stockfish at a rating you pick, then a walkthrough of your three costliest mistakes: why each one fails and what was better, replayed on the board.
+Single-player chess at [chess.tido.site](https://chess.tido.site). Ten minutes each against Stockfish at a rating you pick, then a coached review of your three costliest mistakes: find the reply that punishes each one and a better move, and try any other move on the board to see why it works or fails.
 
-It is a static site: TypeScript, React and Vite, with Stockfish 19 (lite, single-threaded WASM) in a Web Worker. No backend, CDN or special response headers are needed. Rating, daily streak and the last 40 games live in `localStorage` under `chess.v1`.
+It is a static site: TypeScript, React and Vite, with Stockfish 19 (lite, single-threaded WASM) in a Web Worker. No backend, CDN or special response headers are needed. Rating, daily streak and the last 40 games, with their reviews and how you did in each lesson, live in `localStorage` under `chess.v1`.
 
 ## Run it
 
@@ -14,8 +14,9 @@ npm run dev
 | Command | What it does |
 | --- | --- |
 | `npm run build` | Typechecks and builds `dist/` |
-| `npm test` | Checks the daily streak rules, the game endings, the mistake walkthrough and the opponent |
+| `npm test` | Checks the daily streak rules, the game endings, the review's lessons, verdicts and live search, and the opponent |
 | `npm run smoke` | Plays games against `dist/` in headless Chrome and saves screenshots to `smoke-output/` |
+| `npm run e2e` | Plays through the review of a sample game against `dist/` at 951×669 and 390×844 and checks its layout |
 | `npm run calibrate` | Measures the opponent levels by playing them against each other |
 | `scripts/deploy-nuc.sh` | Installs, builds and puts the Umami tag back into `dist/index.html` |
 
@@ -26,7 +27,7 @@ npm run dev
 - **Rating.** Standard Elo with K = 32.
 - **Daily streak.** One finished game per calendar day in `America/Los_Angeles`.
 - **Endings.** The last move lands, the kings are marked, and after a pause the result card arrives beside or below the board. `src/lib/ending.ts` holds the timing and the words. The review is worked out in the background from the moment the game ends (`src/useAnalysis.ts`).
-- **Review.** Two workers score every position, then look deeper at the worst moves. `src/review/analyze.ts` picks the moments by lost winning chances, and `src/review/explain.ts` turns them into words and the engine lines that show them. `src/review/walkthrough.ts` narrates each step of those lines, so the text and the board always agree.
+- **Review.** Two workers score every position, then look deeper at the worst moves. `src/review/analyze.ts` picks the moments by lost winning chances, and `src/review/explain.ts` gives each a pattern from `src/review/patterns.ts` and the engine lines that show it. Each mistake is a short lesson (`src/review/lesson.ts`): find the punishing reply, then a better move. Outside a question the board is live: `src/review/lines.ts` models branching and coming back, `src/review/live.ts` runs one capped search at a time on the app's engine, and `src/review/verdict.ts` and `src/review/walkthrough.ts` put each move into words. Tuning numbers are in `src/review/config.ts`. The design is in [docs/review-mode-design.md](docs/review-mode-design.md).
 
 ## Licences
 
