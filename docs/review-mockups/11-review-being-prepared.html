@@ -20,9 +20,11 @@
           <span>Checkmate</span>
         </div>
         <p class="caption"><b>43… Rd3#</b> The final position. Step through the game while the review is prepared.</p>
-        <ol class="trail line-game" aria-label="The line on the board">
-          <li class="anchor done"><span class="label">Game</span><button type="button"><svg class="icon icon-reset" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12a6 6 0 1 0 1.9-4.4M5.5 4.5V8.3h3.8"/></svg>Start</button></li><li class="done"><button type="button">42… Qg1+</button></li><li class="done"><button type="button">43. Kh3</button></li><li><button type="button" aria-current="step">43… Rd3#</button></li>
-        </ol>
+        <div class="trail line-game">
+          <span class="label">Game</span>
+          <button type="button" class="anchor done"><svg class="icon icon-reset" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12a6 6 0 1 0 1.9-4.4M5.5 4.5V8.3h3.8"/></svg>Start</button>
+          <ol class="chips after-done" aria-label="The line on the board"><li class="done"><button type="button">42… Qg1+</button></li><li class="done"><button type="button">43. Kh3</button></li><li><button type="button" aria-current="step">43… Rd3#</button></li></ol>
+        </div>
       </div>
     </section>
     <header class="topbar">
@@ -52,5 +54,19 @@
     </main>
     <div class="device home" aria-hidden="true"></div>
     <div class="device fold" aria-hidden="true"></div>
+    <script>
+      // The one thing here that needs a script: a trail too long for its row scrolls to the move on the board,
+      // and fades at whichever end has more moves beyond it.
+      for (const chips of document.querySelectorAll('.chips')) {
+        const now = chips.querySelector('[aria-current]');
+        if (now) {
+          const end = now.offsetLeft + now.offsetWidth;
+          const ahead = now.parentElement.nextElementSibling ? 24 : 0;
+          chips.scrollLeft = Math.max(0, end + ahead - chips.clientWidth);
+        }
+        chips.classList.toggle('more-before', chips.scrollLeft > 0);
+        chips.classList.toggle('more-after', chips.scrollLeft + chips.clientWidth < chips.scrollWidth - 1);
+      }
+    </script>
   </body>
 </html>

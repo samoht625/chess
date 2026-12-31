@@ -411,6 +411,11 @@ ul {
   background: #c98a25;
 }
 
+.mark.slight {
+  color: #18211b;
+  background: var(--inaccuracy);
+}
+
 .mark.left {
   right: auto;
   left: 3%;
@@ -595,6 +600,10 @@ ul {
   color: var(--blunder);
 }
 
+.caption .slight {
+  color: var(--inaccuracy);
+}
+
 .caption .fine {
   color: var(--accent);
 }
@@ -607,25 +616,24 @@ ul {
   display: flex;
   align-items: center;
   min-width: 0;
-  overflow: hidden;
   font-variant-numeric: tabular-nums;
-  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
 }
 
-.trail li {
-  display: flex;
+/* The name of the line and the way back to its start stay put; the moves scroll beside them. */
+.trail .label {
   flex: none;
-  align-items: center;
+  padding-right: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  line-height: 30px;
+  text-transform: uppercase;
+  color: var(--tone-ink, var(--ink-3));
+  white-space: nowrap;
 }
 
-.trail li + li::before {
-  content: '';
-  width: 7px;
-  height: 2px;
-  background: var(--line);
-}
-
-.trail li > * {
+.trail .anchor,
+.chips li > * {
   padding: 0 9px;
   font-size: 13.5px;
   font-weight: 500;
@@ -636,24 +644,12 @@ ul {
   border-radius: 8px;
 }
 
-.trail .done > * {
-  color: var(--ink);
-}
-
-.trail .done + li::before {
-  background: var(--tone, var(--ink-3));
-}
-
-.trail [aria-current] {
-  color: #fffdf7;
-  background: var(--tone, var(--surface-2));
-}
-
-.trail .anchor > * {
+.trail .anchor {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 5px;
-  padding: 0 9px 0 7px;
+  padding-left: 7px;
   color: var(--ink-2);
 }
 
@@ -662,19 +658,59 @@ ul {
   height: 15px;
 }
 
-.trail .anchor [aria-current] {
+.trail .anchor[aria-current] {
   color: #18211b;
   background: var(--cream);
 }
 
-.trail li > .label {
-  padding: 0 9px 0 0;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--tone-ink, var(--ink-3));
-  background: none;
+.chips {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* The row fades only at an end that has more moves beyond it. */
+.chips.more-after {
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+}
+
+.chips.more-before {
+  mask-image: linear-gradient(to right, transparent, #000 20px);
+}
+
+.chips.more-before.more-after {
+  mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+}
+
+.chips li {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.chips li::before {
+  content: '';
+  width: 7px;
+  height: 2px;
+  background: var(--line);
+}
+
+.chips .done > * {
+  color: var(--ink);
+}
+
+.chips.after-done li:first-child::before,
+.chips .done + li::before {
+  background: var(--tone, var(--ink-3));
+}
+
+.chips [aria-current] {
+  color: #fffdf7;
+  background: var(--tone, var(--surface-2));
 }
 
 /* The line on the board: what happened, the better line, or the player's own. */
@@ -1247,6 +1283,14 @@ ul {
   font-size: 12.5px;
 }
 
+/* A remark at the foot of the card, the first thing to go when room is short. */
+.aside-note {
+  margin-top: auto;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
 /* What the engine sees from this position. */
 .lines {
   display: grid;
@@ -1362,6 +1406,9 @@ ul {
 .verdict.weak {
   --tone: var(--mistake);
 }
+.verdict.slight {
+  --tone: var(--inaccuracy);
+}
 .verdict.good {
   --tone: var(--accent);
 }
@@ -1458,7 +1505,8 @@ ul {
   flex: 1 1 0;
   min-height: 0;
   margin: 0 -6px;
-  overflow: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1815,6 +1863,11 @@ ul {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
+.tile.warm > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+
 .tile.warm .secondary {
   height: 42px;
   padding: 0 16px;
@@ -1831,6 +1884,7 @@ ul {
 .thumbs .board {
   --board: 56px;
   flex: none;
+  margin: 0;
   border-radius: 3px;
   box-shadow: none;
 }
@@ -1851,28 +1905,36 @@ ul {
   opacity: 0.75;
 }
 
-.opponent-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+/* The opponent: a label, the rating with a word about the player beside it, and who chose them. */
+.tile.opponent {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 8px;
 }
 
-.opponent-row strong {
-  font-size: 30px;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-}
-
-.opponent-row span {
+.opponent .label,
+.opponent .who {
   font-size: 14px;
   color: var(--ink-2);
 }
 
-.opponent-row .pick {
+.opponent .label {
+  grid-column: 1 / 3;
+}
+
+.opponent strong {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.opponent .pick {
+  grid-column: 3;
+  grid-row: 1 / 3;
+  align-self: center;
   display: inline-flex;
-  flex: none;
   align-items: center;
   gap: 6px;
   height: 34px;
@@ -1989,38 +2051,7 @@ ul {
   border-radius: 2px;
 }
 
-/* ---------- 12. Duo open and other short landscape screens ---------- */
-
-@media (max-height: 760px) and (min-aspect-ratio: 1/1) {
-  .screen {
-    row-gap: 8px;
-  }
-  .coach {
-    gap: 10px;
-    padding: 14px;
-  }
-  .say h2 {
-    font-size: 20px;
-  }
-  .body,
-  .habit {
-    font-size: 14.5px;
-  }
-  .takeaway {
-    padding-top: 10px;
-  }
-  .panel {
-    gap: 10px;
-  }
-  .tile {
-    padding: 12px 14px;
-  }
-  .rating-value strong {
-    font-size: 40px;
-  }
-}
-
-/* ---------- 13. Desktop ---------- */
+/* ---------- 12. Desktop ---------- */
 
 @media (min-width: 1100px) and (min-aspect-ratio: 1/1) {
   .screen {
@@ -2050,7 +2081,9 @@ ul {
     line-height: 23px;
   }
 
-  .trail li > * {
+  .trail .label,
+  .trail .anchor,
+  .chips li > * {
     line-height: 32px;
   }
 
@@ -2073,6 +2106,105 @@ ul {
 
   .controls .square-btn {
     width: 48px;
+  }
+}
+
+/* ---------- 13. Duo open and other short landscape screens ---------- */
+
+@media (max-height: 760px) and (min-aspect-ratio: 1/1) {
+  .screen {
+    row-gap: 8px;
+  }
+  /* Chips as compact as on a phone, so a lesson's four moves fit beside the anchor without scrolling. */
+  .trail .anchor,
+  .chips li > * {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .trail .anchor {
+    padding-left: 6px;
+  }
+  .trail .label {
+    padding-right: 7px;
+    font-size: 10.5px;
+  }
+  .graph {
+    height: 44px;
+  }
+  .coach {
+    gap: 10px;
+    padding: 14px;
+  }
+  .say h2 {
+    font-size: 20px;
+  }
+  .body,
+  .habit {
+    font-size: 14.5px;
+  }
+  .takeaway {
+    padding-top: 10px;
+  }
+  .panel {
+    gap: 10px;
+  }
+  .tile {
+    padding: 12px 14px;
+  }
+  .rating-value strong {
+    font-size: 40px;
+  }
+}
+
+/* ---------- 13b. Low landscape, such as a phone on its side ---------- */
+
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  .screen {
+    --dock: 56px;
+  }
+
+  /* The bar and one line of caption stay under the board; the trail and the graph give way. */
+  .dock {
+    grid-template-rows: 16px 21px;
+    row-gap: 6px;
+    padding-top: 8px;
+  }
+
+  .caption {
+    -webkit-line-clamp: 1;
+  }
+
+  .trail,
+  .graph,
+  .beats,
+  .compare.filling,
+  .steps .recap span {
+    display: none;
+  }
+
+  .screen .coach {
+    grid-row: 2 / 4;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  /* Home scrolls inside its panel, as it does today. */
+  .panel {
+    align-self: stretch;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .panel > * {
+    flex: none;
+  }
+
+  .controls button {
+    height: 40px;
+  }
+
+  .controls .square-btn {
+    width: 40px;
   }
 }
 
@@ -2181,24 +2313,21 @@ ul {
     line-height: 19px;
   }
 
-  .trail li > * {
+  .trail .anchor,
+  .chips li > * {
     padding: 0 8px;
     font-size: 13px;
     line-height: 28px;
   }
 
-  .trail li > .label {
+  .trail .anchor {
+    padding-left: 6px;
+  }
+
+  .trail .label {
     padding-right: 7px;
     font-size: 10.5px;
-  }
-
-  .trail.at-end {
-    justify-content: flex-end;
-    mask-image: linear-gradient(to left, #000 calc(100% - 20px), transparent);
-  }
-
-  .trail.at-end .label {
-    display: none;
+    line-height: 28px;
   }
 
   /* The card gives up its own surface, as the mistake card does today, to keep every pixel for words. */
@@ -2208,6 +2337,7 @@ ul {
     background: none;
     border-top: 1px solid var(--line);
     border-radius: 0;
+    container: coach / size;
   }
 
   .beats {
@@ -2253,6 +2383,11 @@ ul {
     padding: 7px 10px;
     font-size: 13.5px;
     line-height: 1.34;
+  }
+
+  /* A hint takes the place of the line above the question. */
+  .coach:has(.hint) .say .context {
+    display: none;
   }
 
   /* The two moves sit side by side, as the two line buttons do today, and only once both are known. */
@@ -2340,7 +2475,8 @@ ul {
     margin-right: 1px;
   }
 
-  .facts .icon {
+  .facts .icon,
+  .facts .also {
     display: none;
   }
 
@@ -2350,6 +2486,14 @@ ul {
 
   .verdict .body {
     display: none;
+  }
+
+  /* Three lines come before the verdict, which the caption and the mark on the board carry too.
+     The card measures its inside: 148px there is a card of 158px with its padding and hairline. */
+  @container coach (max-height: 148px) {
+    .verdict {
+      display: none;
+    }
   }
 
   .lines {
@@ -2501,10 +2645,16 @@ ul {
   .panel {
     grid-row: 1 / -1;
     align-self: stretch;
-    justify-content: center;
+    justify-content: safe center;
     width: min(100% - 32px, 480px);
     margin: 0 auto;
     padding: 16px 0 8px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .panel > * {
+    flex: none;
   }
 
   .rating-header {
@@ -2516,6 +2666,23 @@ ul {
   .setup > .stage {
     display: none;
   }
+
+  /* The word about the opponent gets the full width of the tile, under the rating. */
+  .tile.opponent {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .opponent .label {
+    grid-column: 1;
+  }
+
+  .opponent .pick {
+    grid-column: 2;
+  }
+
+  .opponent .who {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Duo closed and short phones. */
@@ -2524,10 +2691,62 @@ ul {
     --rest: 350px;
   }
 
-  /* A hint takes the place of the lines around the question. */
-  .coach:has(.hint) .say .context,
+  /* Here a hint takes the place of the line under the question too. */
   .coach:has(.hint) .say .ask {
     display: none;
+  }
+
+  /* And the habit stands alone, without the line of facts under it. */
+  .facts,
+  .coach .aside-note {
+    display: none;
+  }
+
+  /* While the review is prepared, only the step it is on. */
+  .waiting .checklist .done {
+    display: none;
+  }
+
+  /* Home keeps the words of the warm-up and lets its three small boards go. */
+  .thumbs {
+    display: none;
+  }
+
+  .panel {
+    gap: 12px;
+  }
+}
+
+/* Narrow phones: the words are a step smaller, so a sentence takes the same number of lines as at 390 px. */
+@media (max-width: 379px) and (max-aspect-ratio: 1/1) {
+  .caption {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .body,
+  .say .context {
+    font-size: 13px;
+  }
+
+  .say h2 {
+    font-size: 17.5px;
+  }
+
+  .say .ask,
+  .hint {
+    font-size: 12.5px;
+  }
+
+  .habit q {
+    font-size: 13.5px;
+  }
+}
+
+/* Duo upright and small tablets: the board can spare room for the card. */
+@media (min-width: 600px) and (max-aspect-ratio: 1/1) {
+  .screen {
+    --rest: 452px;
   }
 }
 

@@ -231,8 +231,7 @@ export function formatScore({ cp, mate }) {
  * @param {string} [o.standing] Words beside the bar, in place of the ones the score gives.
  * @param {boolean} [o.hidden] Keep the bar empty, where the score would give the answer away.
  * @param {string} o.caption HTML.
- * @param {{line: 'played'|'better'|'yours'|'game', label: string, anchor: string, at?: 'anchor', atEnd?: boolean, chips: {text: string, state?: 'done'|'now'|'ahead'}[]}} o.trail
- *   `atEnd` draws a trail too long for a phone from its end, as it looks once it has scrolled to the current move.
+ * @param {{line: 'played'|'better'|'yours'|'game', label: string, anchor: string, at?: 'anchor', chips: {text: string, state?: 'done'|'now'|'ahead'}[]}} o.trail
  */
 export function dock({ score, thinking = false, hidden = false, standing: words, caption, trail }) {
   const share = Math.round(winPercent({ mate: null, ...score }));
@@ -253,9 +252,11 @@ export function dock({ score, thinking = false, hidden = false, standing: words,
           <span>${label}</span>
         </div>
         <p class="caption">${caption}</p>
-        <ol class="trail line-${trail.line}${trail.atEnd ? ' at-end' : ''}" aria-label="The line on the board">
-          <li class="anchor${atAnchor ? '' : ' done'}"><span class="label">${trail.label}</span><button type="button"${atAnchor ? ' aria-current="step"' : ''}>${icon('reset')}${trail.anchor}</button></li>${chips}
-        </ol>
+        <div class="trail line-${trail.line}">
+          <span class="label">${trail.label}</span>
+          <button type="button" class="anchor${atAnchor ? '' : ' done'}"${atAnchor ? ' aria-current="step"' : ''}>${icon('reset')}${trail.anchor}</button>
+          <ol class="chips${atAnchor ? '' : ' after-done'}" aria-label="The line on the board">${chips}</ol>
+        </div>
       </div>`;
 }
 
@@ -340,6 +341,20 @@ function page({ id, title, phase, screenClass = '', stage, top, chart, coach, co
     </main>
     <div class="device home" aria-hidden="true"></div>
     <div class="device fold" aria-hidden="true"></div>
+    <script>
+      // The one thing here that needs a script: a trail too long for its row scrolls to the move on the board,
+      // and fades at whichever end has more moves beyond it.
+      for (const chips of document.querySelectorAll('.chips')) {
+        const now = chips.querySelector('[aria-current]');
+        if (now) {
+          const end = now.offsetLeft + now.offsetWidth;
+          const ahead = now.parentElement.nextElementSibling ? 24 : 0;
+          chips.scrollLeft = Math.max(0, end + ahead - chips.clientWidth);
+        }
+        chips.classList.toggle('more-before', chips.scrollLeft > 0);
+        chips.classList.toggle('more-after', chips.scrollLeft + chips.clientWidth < chips.scrollWidth - 1);
+      }
+    </script>
   </body>
 </html>
 `;

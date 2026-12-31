@@ -20,9 +20,11 @@
           <span>Bruno is better<b>−1.7</b></span>
         </div>
         <p class="caption"><b>7. d4<span class="bad">?</span></b> gives up a pawn. After <b>exd4</b> you cannot take back: Nxd4 loses the knight to Qxd4.</p>
-        <ol class="trail line-yours" aria-label="The line on the board">
-          <li class="anchor done"><span class="label">Your try</span><button type="button"><svg class="icon icon-reset" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12a6 6 0 1 0 1.9-4.4M5.5 4.5V8.3h3.8"/></svg>Move 7</button></li><li><button type="button" aria-current="step">7. d4<sup>?</sup></button></li><li><button type="button">7… exd4</button></li>
-        </ol>
+        <div class="trail line-yours">
+          <span class="label">Your try</span>
+          <button type="button" class="anchor done"><svg class="icon icon-reset" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12a6 6 0 1 0 1.9-4.4M5.5 4.5V8.3h3.8"/></svg>Move 7</button>
+          <ol class="chips after-done" aria-label="The line on the board"><li><button type="button" aria-current="step">7. d4<sup>?</sup></button></li><li><button type="button">7… exd4</button></li></ol>
+        </div>
       </div>
     </section>
     <header class="topbar">
@@ -43,7 +45,7 @@
       <p class="meta">
         <span>Mistake 1 of 3 · Move 7</span>
         <span class="chip severity tag-blunder">Blunder</span>
-        <span class="chip" aria-label="Your winning chances went from 50% to 17%">50% <span aria-hidden="true">→</span> <b>17%</b></span>
+        <span class="chip" aria-label="The score went from 0.0 to −4.4">0.0 <span aria-hidden="true">→</span> <b>−4.4</b></span>
         <span class="chip rushed" aria-label="You spent 4s on this move"><svg class="icon icon-clock" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 7.8V12l2.8 2"/></svg>4s</span>
       </p>
       <p class="eyebrow state-miss">Not this one</p>
@@ -73,5 +75,19 @@
     </main>
     <div class="device home" aria-hidden="true"></div>
     <div class="device fold" aria-hidden="true"></div>
+    <script>
+      // The one thing here that needs a script: a trail too long for its row scrolls to the move on the board,
+      // and fades at whichever end has more moves beyond it.
+      for (const chips of document.querySelectorAll('.chips')) {
+        const now = chips.querySelector('[aria-current]');
+        if (now) {
+          const end = now.offsetLeft + now.offsetWidth;
+          const ahead = now.parentElement.nextElementSibling ? 24 : 0;
+          chips.scrollLeft = Math.max(0, end + ahead - chips.clientWidth);
+        }
+        chips.classList.toggle('more-before', chips.scrollLeft > 0);
+        chips.classList.toggle('more-after', chips.scrollLeft + chips.clientWidth < chips.scrollWidth - 1);
+      }
+    </script>
   </body>
 </html>

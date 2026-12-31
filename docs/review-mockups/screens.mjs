@@ -4,11 +4,11 @@
  * Every score and line below was read off the bundled Stockfish at depth 18.
  */
 
-/** Tido's win chance before and after each of his three mistakes, and how long he took. */
+/** The score before and after each of his three mistakes, from Tido's side, and how long he took. */
 const LESSONS = [
-  { number: 7, shift: ['50%', '17%'], spent: '4s', rushed: true },
-  { number: 9, shift: ['16%', '9%'], spent: '11s', rushed: false },
-  { number: 23, shift: ['11%', '4%'], spent: '6s', rushed: false },
+  { number: 7, shift: ['0.0', '−4.4'], spent: '4s', rushed: true },
+  { number: 9, shift: ['−4.5', '−6.3'], spent: '11s', rushed: false },
+  { number: 23, shift: ['−5.7', '−8.7'], spent: '6s', rushed: false },
 ];
 
 export function screens({ game, gameFen, play, board, dock, topbar, graph, icon, winPercent, tagClass }) {
@@ -26,7 +26,7 @@ export function screens({ game, gameFen, play, board, dock, topbar, graph, icon,
     return `<p class="meta">
         <span>Mistake ${index + 1} of 3 · Move ${lesson.number}</span>
         <span class="chip severity ${tagClass(tag)}">${tag}</span>
-        <span class="chip" aria-label="Your winning chances went from ${lesson.shift[0]} to ${lesson.shift[1]}">${lesson.shift[0]} <span aria-hidden="true">→</span> <b>${lesson.shift[1]}</b></span>
+        <span class="chip" aria-label="The score went from ${lesson.shift[0]} to ${lesson.shift[1]}">${lesson.shift[0]} <span aria-hidden="true">→</span> <b>${lesson.shift[1]}</b></span>
         <span class="chip${lesson.rushed ? ' rushed' : ''}" aria-label="You spent ${lesson.spent} on this move">${icon('clock')}${lesson.spent}</span>
       </p>`;
   };
@@ -199,7 +199,7 @@ export function screens({ game, gameFen, play, board, dock, topbar, graph, icon,
         swings: [{ square: 'e5', text: '−3' }],
       })}
       ${dock({
-        score: { cp: -462 },
+        score: { cp: -443 },
         caption: `<b>8… Qxe5</b> The knight is gone. You are down a knight for a pawn.`,
         trail: {
           line: 'played',
@@ -223,7 +223,7 @@ export function screens({ game, gameFen, play, board, dock, topbar, graph, icon,
         <h2>A knight for a pawn.</h2>
       </div>
       <p class="body">Nxe5 won a pawn for one move. Qd4 won it back with a knight on top, and every defence loses the piece.</p>
-      <p class="body">Try another eighth move on the board if you want to check.</p>
+      <p class="body">You can try any other defence on the board.</p>
       ${compare('pressed', 'locked')}
     </article>`,
       controls: controls(step('reset', 'Back to move 7'), step('prev', 'Back one move'), wide(`Find a better move${icon('arrow')}`, 'primary')),
@@ -350,11 +350,12 @@ export function screens({ game, gameFen, play, board, dock, topbar, graph, icon,
       </div>
       <div class="habit">
         ${eyebrow('found', 'Next time')}
-        <q>Before you take something, ask what their queen can do next.</q>
+        <q>Before you move, ask where their queen could hit two things at once.</q>
       </div>
       <p class="facts">
         <span class="chip rushed">${icon('clock')}Played in 4 seconds</span>
         <span class="chip">${icon('repeat')}Forks: 3 of your last 10 games</span>
+        <span class="chip also">Also good: Nbd2, Be3</span>
       </p>
       ${compare('known', 'pressed')}
     </article>`,
@@ -375,11 +376,10 @@ export function screens({ game, gameFen, play, board, dock, topbar, graph, icon,
       line: 'yours',
       label: 'Your try',
       anchor: 'Move 7',
-      atEnd: true,
       chips: [
         { text: '7. Nxe5<sup>??</sup>', state: 'done' },
         { text: '7… Qd4', state: 'done' },
-        { text: '8. Ng4<sup>?</sup>', state: 'now' },
+        { text: '8. Ng4<sup>?!</sup>', state: 'now' },
       ],
     };
     const back = `<button type="button" class="aside text-button">${icon('back')}Back to the lesson</button>`;
@@ -391,11 +391,11 @@ export function screens({ game, gameFen, play, board, dock, topbar, graph, icon,
         fen,
         last: 'e5g4',
         arrows: [{ from: 'f6', to: 'g4', tone: 'played' }],
-        marks: [{ square: 'g4', tone: 'try', text: '?' }],
+        marks: [{ square: 'g4', tone: 'slight', text: '?!' }],
       })}
       ${dock({
         score: { cp: -587 },
-        caption: `<b>8. Ng4<span class="bad">?</span></b> The knight runs, but <b>Nxg4</b> takes it. Take back, and Qxf2+ then Bxg4 is mate.`,
+        caption: `<b>8. Ng4<span class="slight">?!</span></b> The knight runs, but <b>Nxg4</b> takes it. Take back, and Qxf2+ then Bxg4 is mate.`,
         trail,
       })}`,
       top: topbar({ current: 0 }),
@@ -404,7 +404,7 @@ export function screens({ game, gameFen, play, board, dock, topbar, graph, icon,
       ${beats(3, 0)}
       ${meta(0)}
       ${eyebrow('explore', 'Exploring', { glyph: 'compass', aside: back })}
-      <div class="verdict bad">
+      <div class="verdict slight">
         <h2>8. Ng4 <em>still loses the knight</em></h2>
         <p class="body">Every eighth move loses a piece. The fork had already decided it.</p>
       </div>
@@ -493,8 +493,7 @@ export function screens({ game, gameFen, play, board, dock, topbar, graph, icon,
           line: 'game',
           label: 'Game',
           anchor: 'Start',
-          atEnd: true,
-          chips: [
+              chips: [
             { text: '8. Qe2', state: 'done' },
             { text: '8… Qxe5', state: 'done' },
             { text: '9. Be3<sup>?!</sup>', state: 'done' },
@@ -670,11 +669,11 @@ export function screens({ game, gameFen, play, board, dock, topbar, graph, icon,
         <h2>Before you move a piece, check what it protects.</h2>
         <p>Removed the guard cost you material in 4 of your last 10 games.</p>
       </section>
-      <section class="tile">
-        <div class="opponent-row">
-          <div><span>Opponent</span><br /><strong>1250</strong> <span>Bruno · goes after loose pieces</span></div>
-          <span class="pick">${icon('target')}Coach’s pick</span>
-        </div>
+      <section class="tile opponent">
+        <span class="label">Opponent</span>
+        <strong>1250</strong>
+        <span class="who">Bruno · goes after loose pieces</span>
+        <span class="pick">${icon('target')}Coach’s pick</span>
       </section>
       <button type="button" class="primary start">Play <span>10 min each</span></button>
     </div>`,
@@ -715,7 +714,7 @@ export function screens({ game, gameFen, play, board, dock, topbar, graph, icon,
         <h2>Find a good move for White.</h2>
         <p class="ask">Any move that keeps the game level counts.</p>
       </div>
-      <p class="body" style="margin-top:auto;color:var(--ink-3);font-size:13.5px">Find it without a hint and this position comes back in a week. Miss it and it returns tomorrow.</p>
+      <p class="aside-note">Find it without a hint and this position comes back in a week. Miss it and it returns tomorrow.</p>
     </article>`,
     controls: controls(wide(`${icon('bulb')}Hint`), wide(`${icon('eye')}Show me`)),
   });
