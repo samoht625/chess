@@ -77,7 +77,7 @@ test('a mate threat counts as the second target of a fork', () => {
 test('the capture that matters decides the pattern after an even trade', () => {
   const [, two] = sampleRecord().review!.moments;
   assert.equal(two.title, 'Left the pawn on b2 unguarded');
-  assert.deepEqual(two.refutationLine.length, 5);
+  assert.equal(two.refutationLine.length, 5);
 });
 
 test('kinds follow the order of the checks', () => {

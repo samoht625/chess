@@ -176,7 +176,8 @@ try {
   }
   if ((await d.coach.getAttribute('data-state')) === 'better') {
     await d.move(first.bestLine[0]);
-    if (first.bestLine[0][4]) await page.getByRole('button', { name: 'Promote to queen' }).click();
+    const piece = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight' }[first.bestLine[0][4]];
+    if (piece) await page.getByRole('button', { name: `Promote to ${piece}` }).click();
   }
   await d.state('result');
   await checkLayout(page, 'lesson result');
@@ -233,7 +234,8 @@ try {
     await r.coach.waitFor();
     for (const pill of await duo.locator('.steps .pill').all()) {
       await pill.click();
-      await r.coach.getByRole('button', { name: 'Try again' }).click();
+      const again = r.coach.getByRole('button', { name: 'Try again' });
+      if (await again.count()) await again.click();
       await checkLayout(duo, `${name} question`);
       await r.skipLesson();
       await checkLayout(duo, `${name} lesson`);

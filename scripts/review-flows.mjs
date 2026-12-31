@@ -175,6 +175,8 @@ export async function checkLayout(page, label) {
       })
       .map((e) => `${name(e)} ${Math.round(box(e).width)}x${Math.round(box(e).height)}`);
     const spill = [...document.querySelectorAll('.controls button')].filter((e) => e.scrollWidth > e.clientWidth + 1).map(name);
+    const lastPill = document.querySelector('.steps').lastElementChild;
+    if (box(lastPill).right > box(document.querySelector('.whole')).left) spill.push('top bar');
     const fixed = Object.fromEntries(
       ['.board', '.dock', '.controls'].map((s) => {
         const b = box(document.querySelector(s));
@@ -650,4 +652,15 @@ export async function keyboardFlow(page) {
   assert.ok(times, 'every press moved the board');
   assert.ok(Math.max(...times) < 100, `slowest step ${Math.max(...times)} ms`);
   assert.equal(await d.current(), '6. d3');
+}
+
+/** A swipe on the caption steps through a line. */
+export async function swipe(page, dx) {
+  await page.locator('.caption').evaluate((target, dx) => {
+    const b = target.getBoundingClientRect();
+    const fire = (type, x) =>
+      target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', clientX: x, clientY: b.top + 10, isPrimary: true }));
+    fire('pointerdown', b.left + 150);
+    fire('pointerup', b.left + 150 + dx);
+  }, dx);
 }

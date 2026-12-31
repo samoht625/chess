@@ -1,5 +1,4 @@
-import type { Answer, GameRecord, LessonResult, Moment, MoveRecord, PatternId, Review } from '../lib/types.ts';
-import { REVIEW_VERSION } from '../lib/types.ts';
+import { type Answer, type GameRecord, type LessonResult, type Moment, type MoveRecord, type PatternId, type Review, REVIEW_VERSION } from '../lib/types.ts';
 import { HISTORY_GAMES, RUSHED_CLOCK_MS, RUSHED_MS, TIME_TROUBLE_MS } from './config.ts';
 import { PATTERNS } from './patterns.ts';
 import { lossBetween } from './score.ts';
@@ -10,7 +9,7 @@ const seconds = (ms: number) => {
 };
 
 export const isRushed = ({ spent, clock }: Pick<MoveRecord, 'spent' | 'clock'>) => spent < RUSHED_MS && clock >= RUSHED_CLOCK_MS;
-export const inTimeTrouble = ({ clock }: Pick<MoveRecord, 'clock'>) => clock < TIME_TROUBLE_MS;
+const inTimeTrouble = ({ clock }: Pick<MoveRecord, 'clock'>) => clock < TIME_TROUBLE_MS;
 
 export interface Seen {
   count: number;
@@ -30,7 +29,7 @@ export function timesSeen(games: GameRecord[], current: GameRecord, pattern: Pat
   return { count: window.filter((game) => game.review?.moments.some((m) => m.pattern === pattern)).length, of: window.length };
 }
 
-export const seenBefore = ({ count }: Seen) => count >= 2;
+const seenBefore = ({ count }: Seen) => count >= 2;
 const ofLast = ({ count, of }: Seen) => `${count} of your last ${of} games`;
 
 export interface Fact {

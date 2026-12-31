@@ -2209,6 +2209,7 @@ input[type='range']::-moz-range-thumb {
   align-items: center;
   gap: 6px;
   height: 38px;
+  container: topbar / inline-size;
 }
 
 .topbar button {
@@ -2278,6 +2279,44 @@ input[type='range']::-moz-range-thumb {
   height: 14px;
   stroke: var(--accent);
   stroke-width: 2.6;
+}
+
+/* Where the bar is narrow, the tick sits on the corner of the number. */
+@container topbar (max-width: 470px) {
+  .topbar .steps .finished:not([aria-current]) {
+    padding: 0;
+  }
+  .steps .finished .icon {
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    width: 13px;
+    height: 13px;
+    padding: 1.5px;
+    stroke: #18211b;
+    stroke-width: 3.4;
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1.5px var(--surface);
+  }
+}
+
+@container topbar (max-width: 420px) {
+  .steps .recap span {
+    display: none;
+  }
+  .steps .recap {
+    padding: 0 9px;
+  }
+}
+
+@container topbar (max-width: 330px) {
+  .steps .pill span {
+    display: none;
+  }
+  .steps .pill[aria-current] {
+    padding: 0 8px;
+  }
 }
 
 .steps [aria-current] {
@@ -4002,8 +4041,14 @@ input[type='range']::-moz-range-thumb {
     font-size: 14px;
   }
 
-  .controls .quiet .icon {
+  .controls .quiet .icon,
+  .topbar .whole .icon {
     display: none;
+  }
+
+  .topbar .whole {
+    min-width: 44px;
+    padding: 0 10px;
   }
 }
 

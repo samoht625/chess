@@ -1,6 +1,5 @@
 import { playLine, type Step, turnOf } from '../lib/chess.ts';
-import type { Sound } from '../lib/sound.ts';
-import { soundFor } from '../lib/sound.ts';
+import { type Sound, soundFor } from '../lib/sound.ts';
 import type { Color, GameRecord, LessonResult, Review, Score, Tag } from '../lib/types.ts';
 import { opponentName } from './analyze.ts';
 import { LIVE_DEBOUNCE_MS } from './config.ts';

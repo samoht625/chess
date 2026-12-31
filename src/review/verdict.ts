@@ -29,7 +29,7 @@ export function gradeFor(loss: number): Grade {
   return 'blunder';
 }
 
-export const isFirstChoice = (move: string, base: Baseline) => base.line[0] === move || Boolean(base.also?.includes(move));
+const isFirstChoice = (move: string, base: Baseline) => base.line[0] === move || Boolean(base.also?.includes(move));
 
 /** Judges a move against the best move in the position it was played from. Both scores from the mover's side. */
 export function judge(move: string, base: Baseline, after: Score): Judgement {
@@ -133,7 +133,7 @@ function shortReason(d: Diagnosis): string {
 }
 
 /** Why a move of his fails, following the move's name. */
-export function failureCaption(d: Diagnosis, opponent: string, anyway = false): string {
+function failureCaption(d: Diagnosis, opponent: string, anyway = false): string {
   const { reply, played, before, after } = d;
   if (!reply) return endOf(played.fen) === 'stalemate' ? 'is stalemate.' : 'gives up a little.';
   const r = `**${reply.san}**`;

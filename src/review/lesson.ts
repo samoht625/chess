@@ -127,7 +127,7 @@ export function betterQuestion(lesson: Lesson, several: boolean): Question {
 
 /* ---------- Hints ---------- */
 
-export function replyHint(lesson: Lesson): string {
+function replyHint(lesson: Lesson): string {
   const d = lesson.diagnosis;
   const reply = d.reply!;
   if (lesson.moment.pattern === 'fork') return 'Look for one move that attacks two things.';
@@ -199,7 +199,7 @@ export const storedPlayed = (lesson: Lesson): Shown => ({
   outcome: lesson.moment.playedOutcome,
 });
 
-export const storedBetter = (lesson: Lesson): Shown => ({
+const storedBetter = (lesson: Lesson): Shown => ({
   line: lesson.better,
   diagnosis: lesson.diagnosis,
   own: false,
@@ -371,7 +371,7 @@ export function startLesson(lesson: Lesson, saved?: LessonResult | null): Lesson
   return base;
 }
 
-export const scoreAnswer = ({ hints, misses }: Attempt): Answer => (hints || misses ? 'helped' : 'clean');
+const scoreAnswer = ({ hints, misses }: Attempt): Answer => (hints || misses ? 'helped' : 'clean');
 
 const asking = (state: LessonState): 'reply' | 'better' | null =>
   state.phase === 'reply' || state.phase === 'better' ? state.phase : null;

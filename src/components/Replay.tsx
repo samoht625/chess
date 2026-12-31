@@ -96,6 +96,9 @@ export const Trail = memo(function Trail({ trail, onSeek }: { trail: TrailData; 
     reveal();
     const observer = new ResizeObserver(reveal);
     observer.observe(list);
+    // The web font can arrive late and widen every chip.
+    const now = list.children[at - 1];
+    if (now) observer.observe(now);
     return () => observer.disconnect();
   }, [at, content, kind, anchor]);
 

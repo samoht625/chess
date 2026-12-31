@@ -50,7 +50,7 @@ const SOMEONE = 'your opponent';
 
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
-export const plyOf = (fen: string) => {
+const plyOf = (fen: string) => {
   const [, turn, , , , number] = fen.split(' ');
   return (Number(number || 1) - 1) * 2 + (turn === 'b' ? 1 : 0);
 };
@@ -73,7 +73,7 @@ export interface Swing {
  * Material won or lost over a line, read once the captures have stopped. Looks further only when it starts quietly.
  * `lead` is the number of moves in front of the engine's own line.
  */
-export function materialSwing(fen: string, steps: Step[], color: Color, lead: number): Swing {
+function materialSwing(fen: string, steps: Step[], color: Color, lead: number): Swing {
   const base = balance(fen, color);
   const after = steps.map((step) => balance(step.fen, color) - base);
   const captures = (index: number) => Boolean(steps[index]?.move.captured);
@@ -107,7 +107,7 @@ function earlyLoss(fen: string, steps: Step[], color: Color): Swing {
 }
 
 /** Cut an engine line where it has made its point, so the replay ends on what the words describe. */
-export function trimLine(steps: Step[], mate: number | null, needed: number): Step[] {
+function trimLine(steps: Step[], mate: number | null, needed: number): Step[] {
   if (mate !== null && Math.abs(mate) <= LONGEST_SHOWN_MATE) return steps.slice(0, Math.ceil(Math.abs(mate)) * 2);
   let end = needed;
   while (recaptures(steps, end)) end++;

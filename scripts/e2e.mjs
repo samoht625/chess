@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
-import { DUO, driver, keyboardFlow, layoutTour, openPage, PHONE, reviewFlow, sampleSeed, seedWith } from './review-flows.mjs';
-import { sample, sampleRecord } from './sample.ts';
+import { DUO, driver, keyboardFlow, layoutTour, openPage, PHONE, reviewFlow, sampleSeed, seedWith, swipe } from './review-flows.mjs';
+import { explain } from '../src/review/explain.ts';
+import { cp, gameFrom, sample, sampleRecord, ucis } from './sample.ts';
 
 const OUT = process.env.OUT ?? 'smoke-output/review';
 const CHROME = process.env.CHROME ?? '/usr/local/bin/google-chrome';
@@ -80,6 +81,46 @@ async function edges() {
   await page.locator('[data-place=lesson]').waitFor();
   await page.context().close();
   ok('stepping away while waiting offers Start the review');
+
+  // Promotion, swiping, and a game seen from Black's side.
+  const moves = gameFrom('a4 b5 axb5 a6 bxa6 h6 a7 g6 h3'.split(' '));
+  const fen = moves[7].fen;
+  const promo = {
+    ...sampleRecord(),
+    moves,
+    review: {
+      version: 3,
+      accuracy: 80,
+      scores: moves.map(() => cp(300)).concat(cp(300)),
+      moments: [explain({ color: 'w', moves, ply: 8, fen, before: cp(600), after: cp(300), drop: 14, bestLine: ucis(fen, 'axb8=Q Rxb8'), replyLine: ucis(moves[8].fen, 'Nc6') })],
+    },
+  };
+  const black = { ...sampleRecord(), id: 'black', color: 'b', review: { ...sampleRecord().review, moments: [] } };
+  page = await open(PHONE, seedWith(promo, black));
+  d = driver(page);
+  await d.open();
+  await d.state('better');
+  await d.move('a7b8');
+  await d.press(page.getByRole('button', { name: 'Promote to queen' }));
+  await d.state('result');
+  assert.equal(await d.current(), '5. axb8=Q');
+  await swipe(page, -80);
+  assert.equal(await d.current(), '5… Rxb8');
+  await swipe(page, 80);
+  assert.equal(await d.current(), '5. axb8=Q');
+  await d.press(page.getByRole('button', { name: 'Close the review' }));
+  d = driver(page, { flipped: true });
+  await d.open(1);
+  await d.game();
+  assert.equal(await page.locator('.bar.black').count(), 1);
+  assert.match(await d.caption(), /^43… Rd3# Checkmate\./);
+  await d.press(page.locator('.trail .anchor'));
+  await d.move('d2d4');
+  await d.state('explore');
+  await d.engineDone();
+  assert.match(await page.getByTestId('verdict').textContent(), /for Bruno/);
+  await page.context().close();
+  ok('promotion, swiping and playing as Black');
 
   // The engine stops.
   page = await open(DUO);

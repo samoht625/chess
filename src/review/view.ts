@@ -48,8 +48,8 @@ export interface View {
   graphAt: number;
 }
 
-export const GRADE_TONE: Record<Grade, MarkTone> = { best: 'best', good: 'good', inaccuracy: 'slight', mistake: 'try', blunder: 'played' };
-export const GRADE_CAPTION: Record<Grade, W.CaptionTone> = { best: 'top', good: 'fine', inaccuracy: 'slight', mistake: 'weak', blunder: 'bad' };
+const GRADE_TONE: Record<Grade, MarkTone> = { best: 'best', good: 'good', inaccuracy: 'slight', mistake: 'try', blunder: 'played' };
+const GRADE_CAPTION: Record<Grade, W.CaptionTone> = { best: 'top', good: 'fine', inaccuracy: 'slight', mistake: 'weak', blunder: 'bad' };
 
 const squares = ({ from, to }: { from: string; to: string }) => ({ from: from as Square, to: to as Square });
 const arrow = (step: Step, tone: Tone, extra: Partial<Arrow> = {}): Arrow => ({ ...squares(step.move), tone, ...extra });
@@ -67,7 +67,7 @@ const threatCache = memo<Threat[]>((key) => {
 });
 
 /** Threats after the move from `fen`, remembered per position and continuation. */
-export const threatsFor = (fen: string, uci: string, ahead: string[]) => threatCache([fen, uci, ...ahead.slice(0, 4)].join('|'));
+const threatsFor = (fen: string, uci: string, ahead: string[]) => threatCache([fen, uci, ...ahead.slice(0, 4)].join('|'));
 
 function draw(user: Color, parts: Partial<Drawing>, threats: Threat[] = []): Drawing {
   const drawing: Drawing = { arrows: [...(parts.arrows ?? [])], marks: [...(parts.marks ?? [])], rings: [...(parts.rings ?? [])], swing: parts.swing ?? null };

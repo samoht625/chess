@@ -54,7 +54,7 @@ export function questionCaption(lead: string, played: Step, tag: Tag, opponent: 
 }
 
 /** "Down a knight for a pawn" becomes "You are down a knight for a pawn." */
-export function outcomeSentence(outcome: string): string {
+function outcomeSentence(outcome: string): string {
   if (outcome.startsWith('Down ')) return `You are d${outcome.slice(1)}.`;
   if (outcome.startsWith('Mated in')) return `You are m${outcome.slice(1)}.`;
   if (outcome === 'Checkmate') return '';

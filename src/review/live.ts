@@ -52,7 +52,7 @@ interface Job {
 const GIVE_UP_MS = 6000;
 
 /** Positions are the same for the engine whatever the move counters say. */
-export const keyOf = (fen: string) => fen.split(' ').slice(0, 4).join(' ');
+const keyOf = (fen: string) => fen.split(' ').slice(0, 4).join(' ');
 
 /** Keeps rows where they were while a search runs. New moves fill the places of those that dropped out. */
 export function steady(order: string[], lines: LiveLine[]): LiveLine[] {
