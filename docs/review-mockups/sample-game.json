@@ -1,0 +1,536 @@
+{
+ "note": "A real game between two of the app's own opponent models, reviewed by src/review/analyze.ts. Tido is White.",
+ "color": "w",
+ "opponent": {
+  "name": "Bruno",
+  "elo": 1250
+ },
+ "outcome": "loss",
+ "reason": "checkmate",
+ "ratingBefore": 1174,
+ "ratingAfter": 1158,
+ "moves": [
+  "e4",
+  "e5",
+  "Nf3",
+  "Nc6",
+  "Bb5",
+  "a6",
+  "Ba4",
+  "Nf6",
+  "Bxc6",
+  "dxc6",
+  "d3",
+  "Bc5",
+  "Nxe5",
+  "Qd4",
+  "Qe2",
+  "Qxe5",
+  "Be3",
+  "Qxb2",
+  "Bxc5",
+  "Bg4",
+  "f3",
+  "Bxf3",
+  "Qxf3",
+  "O-O-O",
+  "Qh3+",
+  "Nd7",
+  "Qe3",
+  "Qxa1",
+  "O-O",
+  "Qxa2",
+  "Bd4",
+  "f6",
+  "Qd2",
+  "a5",
+  "Bc3",
+  "Qa4",
+  "Bxa5",
+  "Ne5",
+  "Qe1",
+  "Qxc2",
+  "Nc3",
+  "Qxd3",
+  "Qf2",
+  "h5",
+  "Bb6",
+  "Qxc3",
+  "Qf5+",
+  "Nd7",
+  "Bxc7",
+  "Kxc7",
+  "h3",
+  "Ne5",
+  "Qe6",
+  "Qb4",
+  "Kh1",
+  "Qc4",
+  "Rxf6",
+  "gxf6",
+  "Qxf6",
+  "Rhe8",
+  "Qf5",
+  "c5",
+  "Qf6",
+  "Qf7",
+  "Qg5",
+  "Rd6",
+  "g4",
+  "b5",
+  "gxh5",
+  "Rd4",
+  "Qf5",
+  "Qxf5",
+  "exf5",
+  "Rd7",
+  "h6",
+  "c4",
+  "h7",
+  "c3",
+  "Kg2",
+  "c2",
+  "Kg3",
+  "c1=Q",
+  "h4",
+  "Qg1+",
+  "Kh3",
+  "Rd3#"
+ ],
+ "review": {
+  "accuracy": 94,
+  "scores": [
+   {
+    "cp": 30,
+    "mate": null
+   },
+   {
+    "cp": 32,
+    "mate": null
+   },
+   {
+    "cp": 37,
+    "mate": null
+   },
+   {
+    "cp": 30,
+    "mate": null
+   },
+   {
+    "cp": 24,
+    "mate": null
+   },
+   {
+    "cp": 19,
+    "mate": null
+   },
+   {
+    "cp": 28,
+    "mate": null
+   },
+   {
+    "cp": 34,
+    "mate": null
+   },
+   {
+    "cp": 33,
+    "mate": null
+   },
+   {
+    "cp": 0,
+    "mate": null
+   },
+   {
+    "cp": 1,
+    "mate": null
+   },
+   {
+    "cp": -14,
+    "mate": null
+   },
+   {
+    "cp": 2,
+    "mate": null
+   },
+   {
+    "cp": -443,
+    "mate": null
+   },
+   {
+    "cp": -422,
+    "mate": null
+   },
+   {
+    "cp": -449,
+    "mate": null
+   },
+   {
+    "cp": -453,
+    "mate": null
+   },
+   {
+    "cp": -632,
+    "mate": null
+   },
+   {
+    "cp": -550,
+    "mate": null
+   },
+   {
+    "cp": -566,
+    "mate": null
+   },
+   {
+    "cp": -497,
+    "mate": null
+   },
+   {
+    "cp": -492,
+    "mate": null
+   },
+   {
+    "cp": -384,
+    "mate": null
+   },
+   {
+    "cp": -408,
+    "mate": null
+   },
+   {
+    "cp": -402,
+    "mate": null
+   },
+   {
+    "cp": -392,
+    "mate": null
+   },
+   {
+    "cp": -377,
+    "mate": null
+   },
+   {
+    "cp": -498,
+    "mate": null
+   },
+   {
+    "cp": -465,
+    "mate": null
+   },
+   {
+    "cp": -472,
+    "mate": null
+   },
+   {
+    "cp": -487,
+    "mate": null
+   },
+   {
+    "cp": -514,
+    "mate": null
+   },
+   {
+    "cp": -480,
+    "mate": null
+   },
+   {
+    "cp": -497,
+    "mate": null
+   },
+   {
+    "cp": -437,
+    "mate": null
+   },
+   {
+    "cp": -511,
+    "mate": null
+   },
+   {
+    "cp": -484,
+    "mate": null
+   },
+   {
+    "cp": -465,
+    "mate": null
+   },
+   {
+    "cp": -465,
+    "mate": null
+   },
+   {
+    "cp": -631,
+    "mate": null
+   },
+   {
+    "cp": -626,
+    "mate": null
+   },
+   {
+    "cp": -663,
+    "mate": null
+   },
+   {
+    "cp": -649,
+    "mate": null
+   },
+   {
+    "cp": -700,
+    "mate": null
+   },
+   {
+    "cp": -574,
+    "mate": null
+   },
+   {
+    "cp": -867,
+    "mate": null
+   },
+   {
+    "cp": -814,
+    "mate": null
+   },
+   {
+    "cp": -914,
+    "mate": null
+   },
+   {
+    "cp": -734,
+    "mate": null
+   },
+   {
+    "cp": -1074,
+    "mate": null
+   },
+   {
+    "cp": -1002,
+    "mate": null
+   },
+   {
+    "cp": -1043,
+    "mate": null
+   },
+   {
+    "cp": -1087,
+    "mate": null
+   },
+   {
+    "cp": -1123,
+    "mate": null
+   },
+   {
+    "cp": -1123,
+    "mate": null
+   },
+   {
+    "cp": -1089,
+    "mate": null
+   },
+   {
+    "cp": -1026,
+    "mate": null
+   },
+   {
+    "cp": -1619,
+    "mate": null
+   },
+   {
+    "cp": -1560,
+    "mate": null
+   },
+   {
+    "cp": 0,
+    "mate": -9
+   },
+   {
+    "cp": -1499,
+    "mate": null
+   },
+   {
+    "cp": -1552,
+    "mate": null
+   },
+   {
+    "cp": -1542,
+    "mate": null
+   },
+   {
+    "cp": -1593,
+    "mate": null
+   },
+   {
+    "cp": -1599,
+    "mate": null
+   },
+   {
+    "cp": -1608,
+    "mate": null
+   },
+   {
+    "cp": -1600,
+    "mate": null
+   },
+   {
+    "cp": 0,
+    "mate": -3
+   },
+   {
+    "cp": -1879,
+    "mate": null
+   },
+   {
+    "cp": 0,
+    "mate": -4
+   },
+   {
+    "cp": 0,
+    "mate": -8
+   },
+   {
+    "cp": 0,
+    "mate": -4
+   },
+   {
+    "cp": 0,
+    "mate": -3
+   },
+   {
+    "cp": 0,
+    "mate": -3
+   },
+   {
+    "cp": -1727,
+    "mate": null
+   },
+   {
+    "cp": 0,
+    "mate": -3
+   },
+   {
+    "cp": 0,
+    "mate": -7
+   },
+   {
+    "cp": 0,
+    "mate": -4
+   },
+   {
+    "cp": 0,
+    "mate": -6
+   },
+   {
+    "cp": 0,
+    "mate": -6
+   },
+   {
+    "cp": 0,
+    "mate": -5
+   },
+   {
+    "cp": 0,
+    "mate": -4
+   },
+   {
+    "cp": 0,
+    "mate": -3
+   },
+   {
+    "cp": 0,
+    "mate": -2
+   },
+   {
+    "cp": 0,
+    "mate": -1
+   },
+   {
+    "cp": 0,
+    "mate": -1
+   },
+   {
+    "cp": 0,
+    "mate": -0.5
+   }
+  ],
+  "moments": [
+   {
+    "ply": 12,
+    "tag": "Blunder",
+    "title": "Lost your knight for a pawn",
+    "problem": "Nxe5 allows Qd4, and the moves that follow cost you your knight for a pawn.",
+    "solution": "O-O tucks the king away and brings the rook into play.",
+    "lesson": "Follow checks and captures one move further than feels needed.",
+    "bestSan": "O-O",
+    "before": {
+     "cp": 2,
+     "mate": null
+    },
+    "after": {
+     "cp": -443,
+     "mate": null
+    },
+    "bestLine": [
+     "e1g1",
+     "c5d6",
+     "b1d2"
+    ],
+    "refutationLine": [
+     "d8d4",
+     "d1e2",
+     "d4e5"
+    ]
+   },
+   {
+    "ply": 16,
+    "tag": "Inaccuracy",
+    "title": "Lost the bishop on e3",
+    "problem": "Be3 puts the bishop where the bishop on c5 can take it, and the trade is bad for you. Worse, Bxe3 takes your bishop.",
+    "solution": "f4 attacks the queen on e5.",
+    "lesson": "Count attackers and defenders of a square before you use it.",
+    "bestSan": "f4",
+    "before": {
+     "cp": -453,
+     "mate": null
+    },
+    "after": {
+     "cp": -632,
+     "mate": null
+    },
+    "bestLine": [
+     "f2f4",
+     "e5e7",
+     "f4f5"
+    ],
+    "refutationLine": [
+     "c5e3",
+     "f2e3",
+     "e5b2",
+     "e1g1",
+     "b2a1"
+    ]
+   },
+   {
+    "ply": 44,
+    "tag": "Inaccuracy",
+    "title": "Left the knight on c3 unguarded",
+    "problem": "Your bishop was guarding the knight on c3. After Bb6, Qxc3 wins your knight.",
+    "solution": "Nd5 wins a rook for a knight by force.",
+    "lesson": "Before you move a piece, check what it protects.",
+    "bestSan": "Nd5",
+    "before": {
+     "cp": -574,
+     "mate": null
+    },
+    "after": {
+     "cp": -867,
+     "mate": null
+    },
+    "bestLine": [
+     "c3d5",
+     "d8d5",
+     "e4d5"
+    ],
+    "refutationLine": [
+     "d3c3"
+    ]
+   }
+  ]
+ }
+}

@@ -31,7 +31,10 @@ export function load(): Saved {
   try {
     const saved: Saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
     const games = saved.games.map((game) =>
-      game.review && game.review.version !== REVIEW_VERSION ? { ...game, review: undefined } : game,
+      // Lesson results point at the moments of the review they were earned in.
+      game.review && game.review.version !== REVIEW_VERSION
+        ? { ...game, review: undefined, lessons: undefined, reviewed: undefined }
+        : game,
     );
     return { ...saved, games };
   } catch {

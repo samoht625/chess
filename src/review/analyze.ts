@@ -1,38 +1,28 @@
-import { Chess } from 'chess.js';
-import type { Engine, PvLine } from '../engine/engine.ts';
-import { START_FEN, turnOf } from '../lib/chess.ts';
-import { type Color, type GameRecord, type Moment, type Review, REVIEW_VERSION, type Score } from '../lib/types.ts';
+import type { Engine } from '../engine/engine.ts';
+import { opponentSeed, personaFor } from '../engine/persona.ts';
+import { playLine, START_FEN, turnOf } from '../lib/chess.ts';
+import { type GameRecord, type Moment, type Review, REVIEW_VERSION, type Score } from '../lib/types.ts';
 import { explain } from './explain.ts';
+import { finalScore, tagForLoss, userScore, winPercent } from './score.ts';
 
 const SCAN_BUDGET_MS = 4200;
 const DEEP_MS = 260;
-const DEEP_CANDIDATES = 7;
+export const DEEP_CANDIDATES = 7;
 const REPEAT_WEIGHT = 0.35;
 
-type GameInput = Pick<GameRecord, 'color' | 'moves'>;
+type GameInput = Pick<GameRecord, 'color' | 'moves'> & Partial<Pick<GameRecord, 'id' | 'elo' | 'opponent'>>;
 
 interface Evaluation {
   score: Score;
   pv: string[];
 }
 
-/** Lichess's win-probability curve, in percent, fitted on real games. */
-export function winPercent({ cp, mate }: Score): number {
-  if (mate !== null) return mate > 0 ? 100 : 0;
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
-}
+/** The share of the progress value at which every position has been read. */
+export const scanShare = (plies: number) => (plies + 1) / (plies + 1 + DEEP_CANDIDATES * 4);
 
-function finalScore(fen: string, user: Color): Score | null {
-  const chess = new Chess(fen);
-  if (chess.isCheckmate()) return { cp: 0, mate: turnOf(fen) === user ? -0.5 : 0.5 };
-  if (chess.isStalemate() || chess.isInsufficientMaterial()) return { cp: 0, mate: null };
-  return null;
-}
-
-function toUserScore(line: PvLine | undefined, sign: number): Score {
-  if (!line) return { cp: 0, mate: null };
-  return { cp: (line.cp ?? 0) * sign, mate: line.mate === null ? null : line.mate * sign };
-}
+/** The name the review calls the opponent. */
+export const opponentName = (game: Pick<GameRecord, 'id' | 'elo' | 'opponent'>) =>
+  game.opponent ? personaFor(game.elo, opponentSeed(game)).name : 'Stockfish';
 
 /** The three costliest moments, favouring a new lesson over repeating one already chosen. */
 function pickVaried(pool: { impact: number; moment: Moment }[]): Moment[] {
@@ -40,7 +30,7 @@ function pickVaried(pool: { impact: number; moment: Moment }[]): Moment[] {
   const chosen: Moment[] = [];
   while (left.length && chosen.length < 3) {
     const weight = ({ impact, moment }: (typeof left)[number]) =>
-      impact * (chosen.some(({ lesson }) => lesson === moment.lesson) ? REPEAT_WEIGHT : 1);
+      impact * (chosen.some(({ pattern }) => pattern === moment.pattern) ? REPEAT_WEIGHT : 1);
     const best = left.reduce((a, b) => (weight(b) > weight(a) ? b : a));
     left.splice(left.indexOf(best), 1);
     chosen.push(best.moment);
@@ -49,11 +39,13 @@ function pickVaried(pool: { impact: number; moment: Moment }[]): Moment[] {
 }
 
 export async function analyzeGame(
-  { color, moves }: GameInput,
+  game: GameInput,
   engines: Engine[],
   onProgress: (fraction: number) => void,
   isCancelled: () => boolean,
 ): Promise<Review | null> {
+  const { color, moves } = game;
+  const opponent = game.id === undefined ? undefined : opponentName({ id: game.id, elo: game.elo ?? 0, opponent: game.opponent });
   const ucis = moves.map((move) => move.uci);
   const fens = [START_FEN, ...moves.map((move) => move.fen)];
   const evaluations: Evaluation[] = [];
@@ -66,8 +58,7 @@ export async function analyzeGame(
       return;
     }
     const { lines } = await engine.search({ moves: ucis.slice(0, index), limit: { movetime } });
-    const sign = turnOf(fen) === color ? 1 : -1;
-    evaluations[index] = { score: toUserScore(lines[0], sign), pv: lines[0]?.pv ?? [] };
+    evaluations[index] = { score: userScore(lines[0], fen, color), pv: lines[0]?.pv ?? [] };
   };
 
   let done = 0;
@@ -127,16 +118,25 @@ export async function analyzeGame(
       drop: drop(ply),
       bestLine: evaluations[ply].pv,
       replyLine: evaluations[ply + 1].pv,
+      opponent,
     }),
   }));
   const moments = pickVaried(pool).sort((a, b) => a.ply - b.ply);
 
   const accuracies = userPlies.map((ply) => Math.min(100, Math.max(0, 103.1668 * Math.exp(-0.04354 * drop(ply)) - 3.1669)));
+  const preferred: Record<number, string> = {};
+  for (const ply of userPlies) {
+    const choice = evaluations[ply].pv[0];
+    if (!choice || choice === ucis[ply] || !tagForLoss(drop(ply))) continue;
+    const [step] = playLine(fens[ply], [choice]);
+    if (step) preferred[ply] = step.san;
+  }
   onProgress(1);
   return {
     version: REVIEW_VERSION,
     moments,
     scores: evaluations.map(({ score }) => score),
     accuracy: accuracies.length ? Math.round(accuracies.reduce((a, b) => a + b, 0) / accuracies.length) : 0,
+    preferred,
   };
 }

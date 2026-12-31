@@ -7,6 +7,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { Chess } from 'chess.js';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
+import { checkLayout, driver, layoutTour, openPage, otherMove, sampleSeed } from './review-flows.mjs';
 
 const OUT = process.env.OUT ?? 'smoke-output';
 const CHROME = process.env.CHROME ?? '/usr/local/bin/google-chrome';
@@ -97,28 +98,23 @@ async function assertFits(page, label) {
     const { innerWidth: w, innerHeight: h } = window;
     const clipped = [
       ...document.querySelectorAll(
-        '.board, .player, .clock, .game-over, .over-actions, .actions, .transport, .result-header, .next, .streak, .start, .stepper, .modes, .status, .forward',
+        '.board, .player, .clock, .game-over, .over-actions, .actions, .streak, .start',
       ),
     ]
       .map((element) => ({ name: element.className, rect: element.getBoundingClientRect() }))
       .filter(({ rect }) => rect.left < -1 || rect.top < -1 || rect.right > w + 1 || rect.bottom > h + 1)
       .map(({ name }) => name);
     const scrolls = document.documentElement.scrollWidth > w || document.documentElement.scrollHeight > h;
-    const crease = [...document.querySelectorAll('.board, .player, .area-moves, .area-feedback, .panel')]
+    const crease = [...document.querySelectorAll('.board, .player, .area-moves, .panel')]
       .filter((element) => {
         const rect = element.getBoundingClientRect();
         return rect.width && rect.left < w / 2 - 1 && rect.right > w / 2 + 1;
       })
       .map((element) => element.className);
-    const card = document.querySelector('.mistake')?.getBoundingClientRect();
-    const controls = document.querySelector('.controls')?.getBoundingClientRect();
-    const footer = document.querySelector('.next')?.getBoundingClientRect();
-    const overlaps = Boolean(card && (controls.bottom > card.bottom + 1 || (footer && card.bottom > footer.top)));
-    return { clipped, scrolls, crease, overlaps };
+    return { clipped, scrolls, crease };
   });
   assert.deepEqual(result.clipped, [], `${label}: clipped`);
   assert.equal(result.scrolls, false, `${label}: page scrolls`);
-  assert.equal(result.overlaps, false, `${label}: controls overlap`);
   if (label.includes('duo-open')) assert.deepEqual(result.crease, [], `${label}: crosses the fold`);
 }
 
@@ -145,69 +141,81 @@ try {
   await assertFits(page, 'result');
   await page.screenshot({ path: `${OUT}/result.png` });
   await page.getByRole('button', { name: /^Review 3 mistakes/ }).click({ timeout: 60_000 });
-  await page.waitForSelector('[data-testid=mistake]');
+  const d = driver(page);
+  await d.coach.waitFor();
   step(`game finished and was analysed in ${((Date.now() - started) / 1000).toFixed(1)} s`);
   const state = await saved(page);
   const [record] = state.games;
   console.log(
     `     ${record.outcome} by ${record.reason}, ${record.ratingBefore} → ${record.ratingAfter}, ${record.moves.length} plies`,
   );
-  for (const { tag, title, problem, solution, lesson } of record.review.moments)
-    console.log(`     [${tag}] ${title}\n       ${problem}\n       ${solution}\n       ${lesson}`);
+  for (const { tag, kind, pattern, happened, playedOutcome, betterOutcome, lesson } of record.review.moments)
+    console.log(`     [${tag}] ${kind} ${pattern}: ${happened}\n       ${playedOutcome} / ${betterOutcome}\n       ${lesson}`);
   const plies = record.review.moments.map(({ ply }) => ply);
   assert.deepEqual(plies, [...plies].sort((a, b) => a - b));
-  assert.equal(await page.locator('.pills button').count(), 3);
+  assert.equal(await page.locator('.steps .pill').count(), 3);
   assert.notEqual(record.ratingAfter, record.ratingBefore);
   assert.equal(state.streak.count, 1);
+  step('three mistakes in game order and the rating changed');
+
+  const pause = () => page.waitForTimeout(800);
+  const [first] = record.review.moments;
+  await checkLayout(page, 'review');
+  await pause();
+  // Answer by moving pieces.
+  if ((await d.coach.getAttribute('data-state')) === 'reply') {
+    await d.move(first.refutationLine[0]);
+    await d.state('punish');
+    await pause();
+    while (!(await d.control('Find a better move').count())) {
+      await d.click(/^Next/);
+      await pause();
+    }
+    await d.click('Find a better move');
+    await pause();
+  }
+  if ((await d.coach.getAttribute('data-state')) === 'better') {
+    await d.move(first.bestLine[0]);
+    const piece = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight' }[first.bestLine[0][4]];
+    if (piece) await page.getByRole('button', { name: `Promote to ${piece}` }).click();
+  }
+  await d.state('result');
+  await checkLayout(page, 'lesson result');
+  await pause();
+
+  // Explore one move.
+  const board = new Chess(record.moves[first.ply - 1]?.fen);
+  board.move({ from: first.bestLine[0].slice(0, 2), to: first.bestLine[0].slice(2, 4), promotion: first.bestLine[0][4] });
+  const side = otherMove(board.fen(), first.bestLine[1]);
+  if (side) {
+    await d.move(side);
+    await d.state('explore');
+    await page.locator('[data-testid=lines][data-done=true], .lines-end').waitFor({ timeout: 8000 });
+    assert.ok(await page.getByTestId('verdict').getAttribute('data-grade'));
+    await checkLayout(page, 'exploring');
+    await pause();
+    await page.getByRole('button', { name: 'Back to the lesson' }).click();
+  }
+  for (const n of [2, 3]) {
+    await d.click('Next mistake');
+    assert.match(await page.locator('.mistake-count').innerText(), new RegExp(`^Mistake ${n} of 3`));
+    await pause();
+    await d.skipLesson();
+    await pause();
+  }
+  await d.click('Recap');
+  await d.state('recap');
   assert.match(await page.locator('[data-testid=streak]').innerText(), /1-day streak/);
-  step('three mistakes in game order, rating change and streak shown');
-
-  const arrows = () => page.locator('[data-arrow]').evaluateAll((all) => all.map((e) => e.dataset.arrow.split(':')[0]));
-  const signature = () =>
-    page.locator('.piece').evaluateAll((all) =>
-      all
-        .map((e) => e.dataset.piece + e.dataset.square)
-        .sort()
-        .join(),
-    );
-  const status = page.locator('.status');
-  const press = async (target) => {
-    await target.hover();
-    await page.waitForTimeout(700);
-    await target.click();
-  };
-  const next = page.getByRole('button', { name: 'Next', exact: true });
-
-  assert.deepEqual(await arrows(), ['played']);
-  assert.equal(await status.innerText(), 'Before your move');
-  await page.waitForTimeout(900);
-  await assertFits(page, 'review');
-  const before = await signature();
-  await press(page.getByRole('button', { name: /See why it fails/ }));
-  await page.waitForFunction(() => document.querySelector('.status').textContent.startsWith('You played'));
-  assert.notEqual(await signature(), before);
-  if (await next.isEnabled()) await press(next);
-  await page.waitForTimeout(900);
-  await press(page.getByRole('button', { name: /See better move/ }));
-  assert.equal(await signature(), before);
-  await page.waitForFunction(() => document.querySelector('.status').textContent.startsWith('Better was'));
-  assert.deepEqual(await arrows(), ['best']);
-  await page.waitForTimeout(700);
-  const play = page.getByRole('button', { name: /^(Play|Replay)$/ });
-  if (await next.isEnabled()) await press(play);
-  await page.getByRole('button', { name: 'Replay' }).waitFor({ timeout: 12_000 });
-  assert.equal(await next.isDisabled(), true);
-  await press(page.getByRole('button', { name: /^Next mistake/ }));
-  await page.waitForTimeout(900);
-  await press(page.getByRole('button', { name: /^Next mistake/ }));
-  assert.match(await page.locator('.mistake-count').innerText(), /^Mistake 3 of 3/);
-  assert.equal(await page.getByRole('button', { name: /^Next mistake/ }).count(), 0);
-  await page.waitForTimeout(900);
-  await press(page.getByRole('button', { name: 'All moves' }));
-  await press(page.locator('.moves button').first());
-  assert.match(await signature(), /wpe4|wp.4|wn/);
-  await page.waitForTimeout(900);
-  step('walkthrough steps, plays, switches line, moves on and browses the game');
+  await checkLayout(page, 'recap');
+  await pause();
+  await d.game();
+  // The final position may be checkmate, where the engine has nothing to add.
+  await d.click('Prev');
+  await d.engineDone();
+  await page.locator('.moves button').first().click();
+  await d.engineDone();
+  await pause();
+  step('review answers moves, explores, finishes each lesson and browses the game');
   await page.context().close();
   await page.video().saveAs(`${OUT}/chess-game-and-review.webm`);
 
@@ -224,14 +232,20 @@ try {
     await assertFits(duo, `${name} setup`);
     await duo.screenshot({ path: `${OUT}/${name}-setup.png` });
     await duo.locator('.history button').first().click();
-    await duo.waitForSelector('[data-arrow]');
-    for (const pill of await duo.locator('.pills button').all()) {
+    const r = driver(duo);
+    await r.coach.waitFor();
+    for (const pill of await duo.locator('.steps .pill').all()) {
       await pill.click();
-      await duo.waitForTimeout(400);
-      await assertFits(duo, `${name} review`);
+      const again = r.coach.getByRole('button', { name: 'Try again' });
+      if (await again.count()) await again.click();
+      await checkLayout(duo, `${name} question`);
+      await r.skipLesson();
+      await checkLayout(duo, `${name} lesson`);
     }
     await duo.screenshot({ path: `${OUT}/${name}-review.png` });
-    await duo.getByRole('button', { name: 'New game' }).click();
+    await r.recap();
+    await checkLayout(duo, `${name} recap`);
+    await r.click('New game');
     await duo.getByRole('button', { name: /^Play/ }).click();
     await playGame(duo, { maxMoves: 11 });
     await duo.waitForTimeout(300);
@@ -239,6 +253,20 @@ try {
     await duo.screenshot({ path: `${OUT}/${name}-game.png` });
     await duo.context().close();
     step(`${name} layout fits`);
+  }
+
+  // Every state of the review in each layout, on the sample game.
+  const sizes = [DUO_OPEN, DUO_PORTRAIT, DUO_CLOSED, { width: 390, height: 760 }, { width: 360, height: 640 }, DESKTOP, { width: 844, height: 390 }];
+  for (let i = 0; i < sizes.length; i += 4) {
+    await Promise.all(
+      sizes.slice(i, i + 4).map(async (viewport) => {
+        const tour = await openPage(browser, url, viewport, sampleSeed(), problems, { deviceScaleFactor: 1 });
+        const name = `${viewport.width}x${viewport.height}`;
+        await layoutTour(tour, name);
+        await tour.context().close();
+        step(`review layout fits at ${name}`);
+      }),
+    );
   }
 
   // Promotion, resuming a saved game and losing on time.

@@ -29,6 +29,10 @@ export interface SearchRequest {
   searchmoves?: string[];
   /** Return the deepest fully searched set of lines, all at one depth. */
   consistent?: boolean;
+  /** Receives the lines found so far each time a depth completes. */
+  onLines?: (lines: PvLine[]) => void;
+  /** Ends this search early, even before it has started. */
+  signal?: AbortSignal;
 }
 
 export interface SearchResult {
@@ -119,8 +123,9 @@ export class Engine {
     return [`setoption name ${name} value ${value}`];
   }
 
-  private async run({ moves, fen, limit, multiPv = 1, elo, searchmoves, consistent }: SearchRequest): Promise<SearchResult> {
+  private async run({ moves, fen, limit, multiPv = 1, elo, searchmoves, consistent, onLines, signal }: SearchRequest): Promise<SearchResult> {
     await this.booted;
+    if (signal?.aborted) return { best: null, lines: [], stopped: true };
     this.stopping = false;
     const lines: PvLine[] = [];
     const depths = new Map<number, PvLine[]>();
@@ -140,6 +145,17 @@ export class Engine {
       go,
     ];
     const budget = limit.movetime !== undefined ? limit.movetime + STALL_MS : STALL_MS * 2;
+    // How many lines a full depth holds: fewer than `multiPv` when there are fewer legal moves.
+    let width = 1;
+    let streamed = 0;
+    const stream = (depth: number) => {
+      const set = depths.get(depth)?.filter(Boolean);
+      if (!onLines || !set || depth <= streamed || new Set(set.map((line) => line.pv[0])).size < set.length) return;
+      streamed = depth;
+      onLines(set);
+    };
+    const abort = () => this.stop();
+    signal?.addEventListener('abort', abort);
     await this.exchange(
       commands,
       (line) => {
@@ -159,16 +175,22 @@ export class Engine {
             pv: match[6].split(' '),
           };
           lines[index] = pvLine;
-          if (consistent) {
+          if (consistent || onLines) {
             const set = depths.get(pvLine.depth) ?? [];
             set[index] = pvLine;
             depths.set(pvLine.depth, set);
+            if (onLines) {
+              width = Math.max(width, index + 1);
+              // A new depth means the one before it is complete.
+              if (index === 0 && pvLine.depth > 1) stream(pvLine.depth - 1);
+              if (index + 1 >= (streamed ? width : multiPv)) stream(pvLine.depth);
+            }
           }
         }
         return false;
       },
       budget,
-    );
+    ).finally(() => signal?.removeEventListener('abort', abort));
     const result: SearchResult = { best, lines: consistent ? settled(depths, lines) : lines };
     if (this.stopping) result.stopped = true;
     return result;
