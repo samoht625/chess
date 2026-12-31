@@ -190,7 +190,7 @@ try {
   if (side) {
     await d.move(side);
     await d.state('explore');
-    await d.engineDone();
+    await page.locator('[data-testid=lines][data-done=true], .lines-end').waitFor({ timeout: 8000 });
     assert.ok(await page.getByTestId('verdict').getAttribute('data-grade'));
     await checkLayout(page, 'exploring');
     await pause();
@@ -209,6 +209,8 @@ try {
   await checkLayout(page, 'recap');
   await pause();
   await d.game();
+  // The final position may be checkmate, where the engine has nothing to add.
+  await d.click('Prev');
   await d.engineDone();
   await page.locator('.moves button').first().click();
   await d.engineDone();

@@ -83,9 +83,11 @@ export const Trail = memo(function Trail({ trail, onSeek }: { trail: TrailData; 
       if (!now) list.scrollLeft = 0;
       else {
         // scrollIntoView would also scroll the page, so move only the strip.
-        const room = list.clientWidth;
-        const start = now.offsetLeft;
-        const end = start + now.offsetWidth;
+        const frame = list.getBoundingClientRect();
+        const chip = now.getBoundingClientRect();
+        const room = frame.width;
+        const start = Math.floor(chip.left - frame.left + list.scrollLeft);
+        const end = Math.ceil(chip.right - frame.left + list.scrollLeft);
         const ahead = now.nextElementSibling ? 28 : 0;
         const behind = now.previousElementSibling ? 20 : 0;
         if (end + ahead > list.scrollLeft + room) list.scrollLeft = end + ahead - room;

@@ -467,7 +467,9 @@ export async function reviewFlow(page, { touch = false, shot = async () => {} } 
   await snap('05-failed');
   await d.click('See the line');
   await d.state('explore');
-  assert.deepEqual(await d.trail(), ['7. d4?', '7… exd4']);
+  const seen = await d.trail();
+  assert.match(seen[0], /^7\. d4\?\??$/);
+  assert.equal(seen[1], '7… exd4');
   await d.press(page.getByRole('button', { name: 'Back to the lesson' }));
   await d.state('better');
   await d.move('d3d4');

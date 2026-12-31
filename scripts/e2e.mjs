@@ -45,8 +45,23 @@ async function edges() {
   await d.state('recap');
   assert.match(await d.coach.textContent(), /Nothing to criticise\. Every move you made matched the engine’s first choice\./);
   assert.equal(await page.getByTestId('focus').count(), 0);
-  await page.context().close();
   ok('a game without mistakes opens on the recap');
+
+  // From the recap into a rematch, and from its end back into a review.
+  await d.click('Rematch');
+  await page.locator('.game[data-turn=user]').waitFor({ timeout: 20_000 });
+  assert.equal((await d.saved()).active.color, 'b');
+  const black2 = driver(page, { flipped: true });
+  await black2.move('g8f6');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('chess.v1')).active.moves.length >= 3, null, { timeout: 20_000 });
+  await page.getByRole('button', { name: 'Resign' }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.locator('.king-badge').first().waitFor();
+  await page.getByRole('button', { name: /^Review/ }).click();
+  await page.locator('[data-place=lesson], [data-place=recap]').waitFor({ timeout: 30_000 });
+  assert.equal((await d.saved()).games.length, 2);
+  await page.context().close();
+  ok('a rematch from the recap plays, ends and opens its own review');
 
   // 6, 44, 47: an old review is worked out again.
   const old = { ...sampleRecord(), review: { version: 2, ...sample.review } };
