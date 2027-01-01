@@ -47,7 +47,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-testflight-${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
+  # A pull request's ref is refs/pull/<number>/merge, so no branch name can join a release's group.
+  group: ios-testflight-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
