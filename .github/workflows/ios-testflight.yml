@@ -163,7 +163,21 @@ jobs:
         env:
           APP_PATH: ${{ runner.temp }}/test-derived-data/Build/Products/Debug-iphonesimulator/TinyChess.app
           SHOTS_DIR: ${{ runner.temp }}/simulator-shots
-        run: ./scripts/ios-screenshots.sh
+        run: |
+          git clone --quiet https://github.com/skarol/duoctl.git "$RUNNER_TEMP/duoctl" && git -C "$RUNNER_TEMP/duoctl" checkout --quiet c6ff3e961a9858fb061907448e702d7d1617dc4a && export DUOCTL="$RUNNER_TEMP/duoctl/skills/duoctl/scripts/duoctl"
+          ./scripts/ios-screenshots.sh
+
+      - name: Temporary screenshot export
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          for f in "$RUNNER_TEMP"/simulator-shots/*.png; do
+            sips -Z 1200 -s format jpeg -s formatOptions 70 "$f" --out /tmp/shot.jpg >/dev/null
+            echo "SHOT $(basename "$f" .png)"
+            base64 -i /tmp/shot.jpg | tr -d '\n' | fold -w 2000 | sed 's/^/B64 /'
+            echo
+            echo "ENDSHOT"
+          done
 
       - name: Upload Simulator screenshots
         if: ${{ !cancelled() && steps.shots.outputs.capture == 'true' }}
