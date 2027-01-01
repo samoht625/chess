@@ -2,7 +2,9 @@ import type { PieceSymbol, Square } from 'chess.js';
 import { type CSSProperties, memo, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { type BoardPiece, PIECE_NAME, piecesOf } from '../lib/chess.ts';
 import type { KingMark } from '../lib/ending.ts';
+import { feel } from '../lib/haptics.ts';
 import type { Color } from '../lib/types.ts';
+import { onSuspend } from '../platform.ts';
 import type { Arrow, Mark, Ring, Swing } from '../review/marks.ts';
 import { EmblemIcon } from './EmblemIcon.tsx';
 import { Piece } from './Piece.tsx';
@@ -162,6 +164,18 @@ export const Board = memo(function Board({
     }
   });
 
+  // Leaving the app mid-drag puts the piece back.
+  useEffect(
+    () =>
+      onSuspend((away) => {
+        if (!away || !drag.current) return;
+        settle(drag.current);
+        drag.current = null;
+        setHover(null);
+      }),
+    [orientation],
+  );
+
   useEffect(() => {
     if (!reviewing) return;
     const release = () => {
@@ -204,8 +218,10 @@ export const Board = memo(function Board({
     if (!destination) return false;
     setSelected(null);
     setDropped(viaDrag ? to : null);
-    if (destination.promotion) setPromotion({ from, to });
-    else submit(from + to);
+    if (destination.promotion) {
+      setPromotion({ from, to });
+      feel.putBack();
+    } else submit(from + to);
     return true;
   };
 
@@ -239,6 +255,7 @@ export const Board = memo(function Board({
       rect,
     };
     setSelected(square);
+    if (selected !== square) feel.pickup();
   };
 
   const onPointerMove = (event: PointerEvent) => {
@@ -247,6 +264,7 @@ export const Board = memo(function Board({
     if (!active.moved) {
       if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < DRAG_THRESHOLD) return;
       active.moved = true;
+      if (active.wasSelected) feel.pickup();
       active.element.classList.add('dragging');
       if (active.touch) active.element.classList.add('touch');
     }
@@ -274,6 +292,7 @@ export const Board = memo(function Board({
       return;
     }
     settle(active);
+    if (event.type !== 'pointercancel') feel.putBack();
   };
 
   const cancelPromotion = () => {

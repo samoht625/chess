@@ -17,15 +17,17 @@ interface Props {
   base: number;
   /** When the running turn began, or null while this clock is stopped. */
   since: number | null;
+  /** The moment the clock was paused at, or null while it runs. */
+  pausedAt?: number | null;
   label: string;
 }
 
 /** Writes to the DOM directly so a ticking clock never re-renders the page. */
-export function Clock({ base, since, label }: Props) {
+export function Clock({ base, since, pausedAt = null, label }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const paint = () => {
-      const left = since === null ? base : base - (Date.now() - since);
+      const left = since === null ? base : base - ((pausedAt ?? Date.now()) - since);
       const element = ref.current;
       if (!element) return;
       const text = formatClock(left);
@@ -33,10 +35,10 @@ export function Clock({ base, since, label }: Props) {
       element.classList.toggle('low', left < LOW_MS);
     };
     paint();
-    if (since === null) return;
+    if (since === null || pausedAt !== null) return;
     const timer = setInterval(paint, 100);
     return () => clearInterval(timer);
-  }, [base, since]);
+  }, [base, since, pausedAt]);
   return (
     <div ref={ref} className={`clock${since === null ? '' : ' running'}`} role="timer" aria-label={label}>
       {formatClock(base)}

@@ -1,3 +1,4 @@
+import { platform } from '../platform.ts';
 import { DEFAULT_RATING } from './rating.ts';
 import { NO_STREAK, type Streak } from './streak.ts';
 import { type ActiveGame, type Color, type GameRecord, REVIEW_VERSION } from './types.ts';
@@ -10,6 +11,7 @@ export interface Saved {
   games: GameRecord[];
   streak: Streak;
   sound: boolean;
+  haptics: boolean;
   opponent: number;
   matchRating: boolean;
   side: Color | 'random';
@@ -21,15 +23,18 @@ const DEFAULTS: Saved = {
   games: [],
   streak: NO_STREAK,
   sound: true,
+  haptics: true,
   opponent: DEFAULT_RATING,
   matchRating: true,
   side: 'random',
   active: null,
 };
 
+const store = () => platform.store ?? localStorage;
+
 export function load(): Saved {
   try {
-    const saved: Saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    const saved: Saved = { ...DEFAULTS, ...JSON.parse(store().getItem(KEY) ?? '{}') };
     const games = saved.games.map((game) =>
       // Lesson results point at the moments of the review they were earned in.
       game.review && game.review.version !== REVIEW_VERSION
@@ -45,7 +50,7 @@ export function load(): Saved {
 export function save(saved: Saved) {
   const games = saved.games.slice(0, MAX_GAMES);
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...saved, games }));
+    store().setItem(KEY, JSON.stringify({ ...saved, games }));
   } catch {
     // Storage can be full or blocked in private browsing; the game still works without it.
   }

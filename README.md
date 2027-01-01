@@ -14,7 +14,7 @@ npm run dev
 | Command | What it does |
 | --- | --- |
 | `npm run build` | Typechecks and builds `dist/` |
-| `npm test` | Checks the daily streak rules, the game endings, the review's lessons, verdicts and live search, and the opponent |
+| `npm test` | Checks the daily streak rules, the game endings, the review's lessons, verdicts and live search, the opponent, and the iOS app's haptics and layout |
 | `npm run smoke` | Plays games against `dist/` in headless Chrome and saves screenshots to `smoke-output/` |
 | `npm run e2e` | Plays through the review of a sample game against `dist/` at 951×669 and 390×844 and checks its layout |
 | `npm run calibrate` | Measures the opponent levels by playing them against each other |
@@ -28,6 +28,26 @@ npm run dev
 - **Daily streak.** One finished game per calendar day in `America/Los_Angeles`.
 - **Endings.** The last move lands, the kings are marked, and after a pause the result card arrives beside or below the board. `src/lib/ending.ts` holds the timing and the words. The review is worked out in the background from the moment the game ends (`src/useAnalysis.ts`).
 - **Review.** Two workers score every position, then look deeper at the worst moves. `src/review/analyze.ts` picks the moments by lost winning chances, and `src/review/explain.ts` gives each a pattern from `src/review/patterns.ts` and the engine lines that show it. Each mistake is a short lesson (`src/review/lesson.ts`): find the punishing reply, then a better move. Outside a question the board is live: `src/review/lines.ts` models branching and coming back, `src/review/live.ts` runs one capped search at a time on the app's engine, and `src/review/verdict.ts` and `src/review/walkthrough.ts` put each move into words. Tuning numbers are in `src/review/config.ts`. The design is in [docs/review-mode-design.md](docs/review-mode-design.md).
+
+## iOS app
+
+The same code ships as the iOS app **Tiny Chess**, listed on the App Store as Tiny Chess Tutor. A small Swift shell in `ios/` shows a bundled build of the site in a web view, so the game, the engine and the review all run offline on the device.
+
+| Command | What it does |
+| --- | --- |
+| `npm run build:ios` | Typechecks and builds the app's bundle in `ios/Game/` |
+| `npm run ios` | Builds the bundle and opens the project in Xcode 27.2 or later |
+| `npm run e2e:ios` | Runs the bundle in headless Chrome against a stand-in shell: haptics, pausing, settings, saving and each device's layout |
+| `npm run assets:icons` | Renders the app icon and launch logo from `ios/icon.svg` |
+| `npm run assets:store` | Renders the App Store screenshots from the bundle |
+
+- `src/platform.ts` holds the hooks the shell fills in. The website keeps their defaults.
+- `src/ios/` connects those hooks to the shell, runs the engine from the bundled files and fits the layout to safe areas, the iPhone Duo's camera and hinge, and iPad.
+- `src/lib/haptics.ts` decides what is felt, and `ios/TinyChess/Haptics.swift` holds the patterns. Sound and haptics have switches in Settings.
+- Games are saved in a file in the app's Application Support folder. Leaving the app pauses the clock, and streak days follow the device's time zone.
+- `public/privacy/` and `public/support/` are the pages the listing links to.
+
+A push to `main` that changes the app uploads a build to TestFlight through `.github/workflows/ios-testflight.yml`. [app-store/README.md](app-store/README.md) covers the listing and releases.
 
 ## Licences
 

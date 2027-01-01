@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" data-logo-viewbox="38 36 437 437">
+<!-- Tiny Chess iOS icon: a knight on a tiny board. The knight adapts the shape in src/components/piecePaths.ts.
+     scripts/build-icons.mjs drops #background and crops to data-logo-viewbox for the launch logo. -->
+<defs>
+  <radialGradient id="sky" cx="256" cy="220" r="340" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#2d3c32"/>
+    <stop offset=".55" stop-color="#212c25"/>
+    <stop offset="1" stop-color="#18211b"/>
+  </radialGradient>
+  <radialGradient id="halo" cx="256" cy="220" r="220" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#64895a" stop-opacity=".34"/>
+    <stop offset="1" stop-color="#64895a" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="fade" cx="256" cy="230" r="330" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff" stop-opacity=".5"/>
+    <stop offset="1" stop-color="#fff"/>
+  </radialGradient>
+  <mask id="fadeMask"><rect width="512" height="512" fill="url(#fade)"/></mask>
+
+  <linearGradient id="ivory" x1="12" y1="10" x2="50" y2="58" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fbf8ec"/>
+    <stop offset=".4" stop-color="#f0e9d2"/>
+    <stop offset="1" stop-color="#dfd5b9"/>
+  </linearGradient>
+  <linearGradient id="turned" x1="14" y1="0" x2="61" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#e6ddc3"/>
+    <stop offset=".25" stop-color="#fbf8ec"/>
+    <stop offset=".6" stop-color="#f0e9d2"/>
+    <stop offset="1" stop-color="#c9bd9d"/>
+  </linearGradient>
+  <linearGradient id="mane" x1="32" y1="12" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#a9cf93"/>
+    <stop offset=".4" stop-color="#8db47a"/>
+    <stop offset="1" stop-color="#64895a"/>
+  </linearGradient>
+  <linearGradient id="light" x1="0" y1="250" x2="0" y2="440.1" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#b5d7a0"/>
+    <stop offset="1" stop-color="#a9cf93"/>
+  </linearGradient>
+  <linearGradient id="dark" x1="0" y1="250" x2="0" y2="440.1" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#6c9261"/>
+    <stop offset="1" stop-color="#64895a"/>
+  </linearGradient>
+  <linearGradient id="sideL" x1="0" y1="345" x2="0" y2="468.1" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#557a4c"/>
+    <stop offset="1" stop-color="#45663e"/>
+  </linearGradient>
+  <linearGradient id="sideR" x1="0" y1="345" x2="0" y2="468.1" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#3f5b39"/>
+    <stop offset="1" stop-color="#324a2e"/>
+  </linearGradient>
+  <radialGradient id="contact">
+    <stop offset="0" stop-color="#0d140f" stop-opacity=".6"/>
+    <stop offset=".65" stop-color="#0d140f" stop-opacity=".32"/>
+    <stop offset="1" stop-color="#0d140f" stop-opacity="0"/>
+  </radialGradient>
+
+  <path id="knight" d="M19 59V57C17.6 45.5 30 42.6 32 35.6C33.3 32 34 28.6 33.7 25.3C33.6 24.3 32.4 24.3 32.2 25.3C31.7 28.2 30.6 30.6 28.2 32.8C23.6 37 21 36.6 19 39.6C17.6 41.8 16.2 43.9 14.5 45.7C13 46.7 10.1 46.3 8.2 45C1.5 40.5 7.3 31 10.6 25.2C10.6 20.8 13.4 17.4 15.8 14C15.2 12.4 15 9.8 15.2 6.6C17.5 8.1 19.5 9.8 21.1 12.2Q22.5 11.6 23.9 12.1C24.1 10.5 24.8 8.8 26.5 6.6C29.1 8 30.5 11.8 30.7 12.5C42.5 10 57.1 23.3 56 57V59Z"/>
+  <mask id="knightMask" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="72">
+    <use href="#knight" fill="#fff" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>
+  </mask>
+  <clipPath id="faceClip"><path d="M243.4 256.1Q256 250 268.6 256.1L441.4 339Q454 345 441.4 351.1L268.6 434Q256 440.1 243.4 434L70.6 351.1Q58 345 70.6 339Z"/></clipPath>
+  <clipPath id="slabClip"><path d="M64.3 345L64.3 373L64.5 374L65 375.1L65.9 376.1L67.1 377.1L68.7 378.1L70.6 379.1L243.4 462L245.5 462.9L247.6 463.7L249.7 464.3L251.8 464.7L253.9 465L256 465.1L258.1 465L260.2 464.7L262.3 464.3L264.4 463.7L266.5 462.9L268.6 462L441.4 379.1L443.3 378.1L444.9 377.1L446.1 376.1L447 375.1L447.5 374L447.7 373L447.7 345L256 250Z"/></clipPath>
+  <filter id="blur1" filterUnits="userSpaceOnUse" x="0" y="0" width="64" height="72"><feGaussianBlur stdDeviation="1.4"/></filter>
+  <filter id="blur2" filterUnits="userSpaceOnUse" x="-100" y="-100" width="712" height="712"><feGaussianBlur stdDeviation="14"/></filter>
+  <filter id="blur3" filterUnits="userSpaceOnUse" x="-100" y="-100" width="712" height="712"><feGaussianBlur stdDeviation="10"/></filter>
+  <filter id="blur4" filterUnits="userSpaceOnUse" x="-100" y="-100" width="712" height="712"><feGaussianBlur stdDeviation="4"/></filter>
+</defs>
+
+<g id="background">
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <path mask="url(#fadeMask)" fill="#a9cf93" opacity=".05" d="M0 0h128v128h-128zM0 256h128v128h-128zM128 128h128v128h-128zM128 384h128v128h-128zM256 0h128v128h-128zM256 256h128v128h-128zM384 128h128v128h-128zM384 384h128v128h-128z"/>
+  <rect width="512" height="512" fill="url(#halo)"/>
+  <path d="M243.4 296.1Q256 290 268.6 296.1L441.4 379Q454 385 441.4 391.1L268.6 474Q256 480.1 243.4 474L70.6 391.1Q58 385 70.6 379Z" fill="#060a07" opacity=".6" filter="url(#blur2)"/>
+  <g filter="url(#blur3)" opacity=".5"><use href="#knight" transform="translate(79.3 21.1) scale(5.3)" fill="#060a07"/></g>
+</g>
+
+<g>
+  <!-- A tiny 3 × 3 board -->
+  <g clip-path="url(#slabClip)">
+    <rect x="0" y="250" width="256" height="260" fill="url(#sideL)"/>
+    <rect x="256" y="250" width="256" height="260" fill="url(#sideR)"/>
+  </g>
+  <g clip-path="url(#faceClip)">
+    <rect x="0" y="250" width="512" height="260" fill="url(#dark)"/>
+    <path d="M256 250L322 281.7L256 313.4L190 281.7ZM124 313.4L190 345L124 376.7L58 345ZM256 313.4L322 345L256 376.7L190 345ZM388 313.4L454 345L388 376.7L322 345ZM256 376.7L322 408.4L256 440.1L190 408.4Z" fill="url(#light)"/>
+    <ellipse cx="276" cy="357" rx="163.1" ry="40" fill="url(#contact)"/>
+    <ellipse cx="270" cy="363" rx="118.4" ry="9" fill="#0d140f" opacity=".55" filter="url(#blur4)"/>
+  </g>
+
+  <!-- Knight -->
+  <g transform="translate(71.3 9.1) scale(5.3)" stroke-linejoin="round" stroke-linecap="round">
+    <g mask="url(#knightMask)">
+      <rect width="64" height="64" fill="url(#ivory)"/>
+      <g filter="url(#blur1)" fill="#a5966f">
+        <path d="M34.5 23C36.5 33 30 40 25 46C22.4 50 22.6 54 23 60H12V46L6 50C12 45 16 40 19 37C25 34 31 31 34.5 23Z" opacity=".42"/>
+        <path d="M12 3L22.6 12.6L15 16Z" opacity=".4"/>
+        <path d="M14 54Q37 56.5 60 54V62H14Z" opacity=".4"/>
+        <path d="M31 13.2C45.4 21.3 50 37 49 58" fill="none" stroke="#a5966f" stroke-width="2" opacity=".35"/>
+      </g>
+      <path d="M31 10C46 8 64 22 62 62H49.4C50.4 37 45.6 21 30.4 12.7Z" fill="url(#mane)"/>
+    </g>
+    <path d="M14.8 24.6c.7-3.6 2-5.1 4.4-5.8.2 2.9-1.1 4.9-4.4 5.8z" fill="#18211b" stroke="#18211b" stroke-width=".6"/>
+    <ellipse cx="9.8" cy="38.2" rx="1.25" ry="1.65" transform="rotate(22 9.8 38.2)" fill="#18211b"/>
+    <path d="M18.1 58.4Q37.5 60 56.9 58.4C57.4 62 58.9 62 59.9 63C61.1 64.2 60.5 66.4 58.7 66.4Q37.5 68.48 16.3 66.4C14.5 66.4 13.9 64.2 15.1 63C16.1 62 17.6 62 18.1 58.4Z" fill="url(#turned)"/>
+    <path d="M18.7 59.7Q37.5 61.3 56.3 59.7" fill="none" stroke="#8f8160" stroke-width="1.8" opacity=".5"/>
+    <path d="M18.7 55.2Q37.5 56.8 56.3 55.2a2.1 2.1 0 0 1 0 4.2Q37.5 61 18.7 59.4a2.1 2.1 0 0 1 0 -4.2Z" fill="url(#turned)"/>
+  </g>
+</g>
+</svg>

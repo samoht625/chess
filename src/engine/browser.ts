@@ -1,8 +1,10 @@
+import { platform } from '../platform.ts';
 import { Engine, type Transport } from './engine.ts';
 
 const ENGINE_URL = `${import.meta.env.BASE_URL}assets/engine/stockfish-19-lite-single.js`;
 
 function workerTransport(): Transport {
+  if (platform.engine) return platform.engine(ENGINE_URL);
   const worker = new Worker(ENGINE_URL);
   return {
     post: (command) => worker.postMessage(command),

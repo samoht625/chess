@@ -1,0 +1,37 @@
+Tiny Chess Tutor is a chess coach built around the games you play. Sit down for a 10-minute game against a human-like computer opponent, then go over your costliest mistakes in short, hands-on lessons. Every lesson comes from a position you actually faced.
+
+A COACH AFTER EVERY GAME
+- The review picks up to three of your costliest mistakes and turns each into a short lesson
+- Your coach asks before it tells. When your move gave something away, find the reply that punishes it. Then find a better move
+- The engine judges each answer, so other good moves can count too, and a wrong try shows you why it fails
+- Stuck? Ask for a hint, or tap "Show me" to see the answer
+- Each lesson ends with a plain-language explanation and one habit to take into your next game
+
+SEE WHAT WENT WRONG
+- More than 20 named patterns, from forks and hanging pieces to king safety, opening play and endgames
+- Arrows and rings on the board show the threats behind each move
+- Step through what your move cost and what the better move does
+- The recap tells you how you did and picks the one habit to remember
+- When the same kind of mistake keeps coming up, the recap says in how many of your recent games it appeared
+
+TRY ANY MOVE
+Wondering what would have happened with a different idea? Once a question is answered, or anywhere in the full game, play any move on the board. The engine explains it in plain words, draws the best reply and lists up to three strong lines. One tap takes you back to where you were.
+
+OPPONENTS WHO PLAY LIKE PEOPLE
+- Choose any rating from 600 to 2800, from beginner to grandmaster, or match your own
+- Each opponent has a name, a playing style and favorite openings
+- They take time over hard moves, offer and accept draws, and may resign when the game is lost
+- Play White, Black or a random side, and ask for a rematch
+
+FOLLOW YOUR PROGRESS
+- Your Elo rating updates after every game, and you can adjust it to where you belong
+- Build a daily streak by finishing one game a day
+- Your last 40 games are saved with their reviews, ready to open again
+- Replay the full game move by move, with your accuracy and a graph of how it went
+
+MADE FOR IPHONE AND IPAD
+- Tap or drag pieces, in portrait or landscape
+- Leave in the middle of a game and the clock pauses until you come back
+- Haptics on iPhone for moves, captures and results, with a switch to turn them off
+- Works fully offline, with the chess engine running on your device
+- No account, no ads and no in-app purchases

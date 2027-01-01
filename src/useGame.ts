@@ -8,8 +8,10 @@ import { chooseMove, newMind, type OpponentMove } from './engine/opponent.ts';
 import { opponentSeed, personaFor } from './engine/persona.ts';
 import { canMate, captured, other, parseUci, piecesOf, toUci, VALUE } from './lib/chess.ts';
 import type { Ending } from './lib/ending.ts';
+import { feel } from './lib/haptics.ts';
 import { play, soundFor } from './lib/sound.ts';
 import type { ActiveGame, Color, EndReason, Outcome } from './lib/types.ts';
+import { isSuspended, onSuspend, whenActive } from './platform.ts';
 
 export const GAME_MS = 10 * 60 * 1000;
 const LOW_TIME_MS = 30_000;
@@ -48,6 +50,10 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
   const inBook = useRef(initial.moves.length === 0);
   const offeredDraw = useRef(false);
   const latest = useRef({ game, turnStart, onChange, onFinish });
+  // While the app is away the clock stands still at the moment it left.
+  const pausedAt = useRef<number | null>(isSuspended() ? turnStart : null);
+  const [paused, setPaused] = useState(isSuspended);
+  const clockNow = () => pausedAt.current ?? Date.now();
   latest.current = { game, turnStart, onChange, onFinish };
 
   const turn: Color = game.moves.length % 2 ? 'b' : 'w';
@@ -66,7 +72,7 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
   const remaining = useCallback(() => {
     const { game: current, turnStart: since } = latest.current;
     const side: Color = current.moves.length % 2 ? 'b' : 'w';
-    return current.clocks[side] - (Date.now() - since);
+    return current.clocks[side] - (clockNow() - since);
   }, []);
 
   /** The game as it stands, with the running clock stopped. */
@@ -101,10 +107,13 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
         ],
         clocks: { ...current.clocks, [side]: clock },
       };
+      const began = clockNow();
+      latest.current = { ...latest.current, game: next, turnStart: began };
       setGame(next);
-      setTurnStart(Date.now());
+      setTurnStart(began);
       setDrawOffer('idle');
       play(soundFor(move.san));
+      feel.move(move.san, side === current.color);
       latest.current.onChange(next);
 
       if (chess.isCheckmate()) finish(next, side === current.color ? 'win' : 'loss', 'checkmate');
@@ -169,6 +178,7 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
         uci = choice?.uci ?? chess.moves({ verbose: true }).map(toUci)[0];
         if (choice && resigns(persona, mind.scores, captured(chess.fen(), other(color)).lead, moves.length, remaining(), clocks[color])) {
           await delay(Math.min(remaining() / 4, 1200 + Math.random() * 1500));
+          await whenActive();
           if (!cancelled) finish(stopped(), 'win', 'resignation');
           return;
         }
@@ -187,6 +197,7 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
       });
       inBook.current = Boolean(book);
       await delay(Math.max(0, beat - (Date.now() - started)));
+      await whenActive();
       if (cancelled) return;
       const state = choice && !offeredDraw.current ? drawState() : null;
       const offer = state !== null && offersDraw(state, mind.scores);
@@ -199,7 +210,9 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
     think().catch((error) => {
       console.error('Opponent failed to move', error);
       // Any legal move beats leaving the game stuck with the clock running.
-      if (!cancelled) commit(toUci(chess.moves({ verbose: true })[0]));
+      void whenActive().then(() => {
+        if (!cancelled) commit(toUci(chess.moves({ verbose: true })[0]));
+      });
     });
     return () => {
       cancelled = true;
@@ -209,19 +222,44 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
   }, [userTurn, ending, game.id, engine, chess, commit, remaining, mind, drawState, finish, stopped]);
 
   useEffect(() => {
-    if (ending) return;
+    if (ending || paused) return;
     const check = () => {
-      if (!over.current && remaining() <= 0) flag();
+      if (!over.current && pausedAt.current === null && remaining() <= 0) flag();
     };
     const flagTimer = setTimeout(check, Math.max(0, remaining()) + 5);
-    const warning = userTurn && remaining() > LOW_TIME_MS ? setTimeout(() => play('low-time'), remaining() - LOW_TIME_MS) : 0;
+    const warn = () => {
+      play('low-time');
+      feel.lowTime();
+    };
+    const warning = userTurn && remaining() > LOW_TIME_MS ? setTimeout(warn, remaining() - LOW_TIME_MS) : 0;
     document.addEventListener('visibilitychange', check);
     return () => {
       clearTimeout(flagTimer);
       clearTimeout(warning);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [turnStart, userTurn, ending, flag, remaining]);
+  }, [turnStart, userTurn, ending, paused, flag, remaining]);
+
+  // Leaving the app stops the clock and saves it; coming back carries on from there.
+  useEffect(
+    () =>
+      onSuspend((away) => {
+        if (over.current) return;
+        const { game: current, turnStart: since } = latest.current;
+        const side: Color = current.moves.length % 2 ? 'b' : 'w';
+        if (away) {
+          pausedAt.current = Date.now();
+          latest.current.onChange({ ...current, clocks: { ...current.clocks, [side]: Math.max(1000, remaining()) } });
+        } else if (pausedAt.current !== null) {
+          const resumed = since + (Date.now() - pausedAt.current);
+          pausedAt.current = null;
+          latest.current.turnStart = resumed;
+          setTurnStart(resumed);
+        }
+        setPaused(away);
+      }),
+    [remaining],
+  );
 
   // Save the running clock too, in case iOS drops the tab.
   useEffect(() => {
@@ -259,7 +297,8 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
     const plies = latest.current.game.moves.length;
     setDrawOffer('considering');
     drawTimer.current = window.setTimeout(
-      () => {
+      async () => {
+        await whenActive();
         if (over.current || latest.current.game.moves.length !== plies) return;
         const state = drawState();
         if (state && acceptsDraw(state)) finish(stopped(), 'draw', 'agreement');
@@ -269,5 +308,18 @@ export function useGame({ initial, engine, onChange, onFinish }: Options) {
     );
   }, [drawOffer, drawState, finish, stopped]);
 
-  return { game, ending, turn, userTurn, turnStart, destinations, commit, resign, offerDraw, drawOffer, persona: mind.persona };
+  return {
+    game,
+    ending,
+    turn,
+    userTurn,
+    turnStart,
+    pausedAt: paused ? pausedAt.current : null,
+    destinations,
+    commit,
+    resign,
+    offerDraw,
+    drawOffer,
+    persona: mind.persona,
+  };
 }

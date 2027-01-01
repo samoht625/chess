@@ -1,0 +1,19 @@
+Tiny Chess Tutor is a single-player chess game with a coach that reviews each finished game. On the Home Screen and inside the app it is called "Tiny Chess". No login or account is needed, and the app works fully offline.
+
+To try it:
+1. On the home screen, tap Play. Each side has 10 minutes on the clock.
+2. Tap a piece and then a square, or drag the piece. The computer opponent replies on its own. If you were given Black, it moves first.
+3. To see the review, play about 10 moves or more, including a few careless ones such as leaving a piece undefended. Then tap Resign and tap Confirm.
+4. On the result card, tap the review button. It reads "Review mistakes" while the analysis runs and "Review 3 mistakes" (or fewer) when it is ready.
+5. Answer each question by moving a piece, or tap Hint or "Show me". Use Next, "Find a better move" and "Next mistake" to go through the lessons.
+6. After answering, move any piece to have the engine explain that move. "Back to the lesson" returns you. The star button at the top opens the recap, and Game opens the full-game replay.
+
+Every opponent rating from 600 to 2800 is available from the start. Finished games appear under "Recent games" on the home screen, where their reviews can be opened again.
+
+There are no purchases, no real or virtual currency and no ads. The rating and the daily streak are personal scores kept on the device. All opponents are computer-controlled, with preset first names. There is no online play, chat or user-generated content.
+
+The game and its chess engine are bundled inside the app and use native Core Haptics, the ambient audio session (sound follows Silent Mode and mixes with other audio) and layouts for iPhone, iPad and foldable screens. The chess clock pauses while the app is in the background. The app makes no network requests and collects no data. Games, rating and settings stay on the device.
+
+Settings (the sliders icon at the top right of the home screen, and the Settings button during a game) has Sound and Haptics toggles (Haptics appears on devices that support it), plus Privacy Policy and Support links that open in Safari. The "Open-source licences" section in Settings shows the license texts and has a "Source code" link that opens Safari.
+
+The chess engine is Stockfish, used under the GNU General Public License version 3 (GPLv3). The app itself is licensed under GPLv3 or later, and its complete source code is public at https://github.com/samoht625/chess.

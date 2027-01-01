@@ -13,6 +13,7 @@ interface Props {
   onUpdate: (patch: Partial<Saved>) => void;
   onStart: (color: Color, elo: number) => void;
   onOpenGame: (id: string) => void;
+  onSettings?: () => void;
 }
 
 const SIDES: { value: Saved['side']; label: string }[] = [
@@ -23,7 +24,7 @@ const SIDES: { value: Saved['side']; label: string }[] = [
 
 const OUTCOME_LABEL = { win: 'Won', loss: 'Lost', draw: 'Drew' } as const;
 
-export function Setup({ saved, onUpdate, onStart, onOpenGame }: Props) {
+export function Setup({ saved, onUpdate, onStart, onOpenGame, onSettings }: Props) {
   const elo = saved.matchRating ? clampElo(saved.rating) : saved.opponent;
   const setElo = (next: number) => onUpdate({ opponent: clampElo(next), matchRating: false });
   const start = () => onStart(saved.side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : saved.side, elo);
@@ -34,7 +35,7 @@ export function Setup({ saved, onUpdate, onStart, onOpenGame }: Props) {
         <Board fen={START_FEN} orientation={saved.side === 'b' ? 'b' : 'w'} />
       </div>
       <div className="panel">
-        <RatingHeader rating={saved.rating} games={saved.games} onChange={(rating) => onUpdate({ rating })} />
+        <RatingHeader rating={saved.rating} games={saved.games} onChange={(rating) => onUpdate({ rating })} onSettings={onSettings} />
         <StreakBadge streak={saved.streak} />
 
         <section className="opponent" aria-labelledby="opponent-heading">
@@ -144,9 +145,10 @@ interface RatingHeaderProps {
   rating: number;
   games: GameRecord[];
   onChange: (rating: number) => void;
+  onSettings?: () => void;
 }
 
-function RatingHeader({ rating, games, onChange }: RatingHeaderProps) {
+function RatingHeader({ rating, games, onChange, onSettings }: RatingHeaderProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const submit = () => {
     const value = Math.round(Number(draft));
@@ -194,6 +196,11 @@ function RatingHeader({ rating, games, onChange }: RatingHeaderProps) {
         )}
       </div>
       {history.length > 2 && <Sparkline values={history} />}
+      {onSettings && (
+        <button type="button" className="round open-settings" aria-label="Settings" onClick={onSettings}>
+          <Icon name="settings" />
+        </button>
+      )}
     </header>
   );
 }
