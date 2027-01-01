@@ -22,6 +22,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
+        // The smallest window the layout is made for, where Stage Manager lets windows be sized freely.
+        scene.sizeRestrictions?.minimumSize = CGSize(width: 320, height: 480)
         let window = UIWindow(windowScene: scene)
         window.backgroundColor = .launch
         window.rootViewController = game

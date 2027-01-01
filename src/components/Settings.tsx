@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { feel } from '../lib/haptics.ts';
 import { play, setSoundEnabled } from '../lib/sound.ts';
 import { platform } from '../platform.ts';
@@ -26,10 +26,41 @@ function Switch({ label, hint, on, onChange }: { label: string; hint: string; on
   );
 }
 
+const SHORTCUTS: [string, [string[], string][]][] = [
+  [
+    'Playing',
+    [
+      [['Return'], 'Start a game, or review it afterwards'],
+      [['M'], 'Move with the keyboard'],
+      [['←', '↑', '↓', '→'], 'Choose a square'],
+      [['Return'], 'Pick up or put down a piece'],
+      [['Esc'], 'Leave the board'],
+      [['F'], 'Flip the board'],
+      [['←', '→'], 'Look back through the moves'],
+      [['⌘', ','], 'Open Settings'],
+    ],
+  ],
+  [
+    'Reviewing',
+    [
+      [['Return'], 'Continue'],
+      [['←', '→'], 'Step through the line'],
+      [['H'], 'Hint'],
+      [['S'], 'Show me'],
+      [['Delete'], 'Try again'],
+      [['Esc'], 'Back to the lesson'],
+      [['1', '2', '3'], 'Open a mistake'],
+      [['G'], 'Whole game'],
+      [['R'], 'Recap'],
+    ],
+  ],
+];
+
 /** The app's settings, in a sheet over whichever screen opened it. */
 export function Settings({ sound, haptics, onChange, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [licences, setLicences] = useState<string | null>(null);
+  const [shortcuts, setShortcuts] = useState(false);
 
   useEffect(() => {
     const element = dialog.current!;
@@ -71,17 +102,44 @@ export function Settings({ sound, haptics, onChange, onClose }: Props) {
     >
       <div className="settings-body" tabIndex={-1}>
         <header>
-          {licences !== null && (
-            <button type="button" className="round" aria-label="Back to settings" onClick={() => setLicences(null)}>
+          {(licences !== null || shortcuts) && (
+            <button
+              type="button"
+              className="round"
+              aria-label="Back to settings"
+              onClick={() => {
+                setLicences(null);
+                setShortcuts(false);
+              }}
+            >
               <Icon name="prev" />
             </button>
           )}
-          <h2 id="settings-heading">{licences === null ? 'Settings' : 'Open-source licences'}</h2>
+          <h2 id="settings-heading">{shortcuts ? 'Keyboard shortcuts' : licences === null ? 'Settings' : 'Open-source licences'}</h2>
           <button type="button" className="round" aria-label="Close settings" onClick={onClose}>
             <Icon name="close" />
           </button>
         </header>
-        {licences === null ? (
+        {shortcuts ? (
+          <dl className="shortcuts">
+            {SHORTCUTS.map(([group, rows]) => (
+              <Fragment key={group}>
+                <dt className="group">{group}</dt>
+                <dd hidden />
+                {rows.map(([caps, what]) => (
+                  <Fragment key={what}>
+                    <dt>
+                      {caps.map((cap) => (
+                        <kbd key={cap}>{cap}</kbd>
+                      ))}
+                    </dt>
+                    <dd>{what}</dd>
+                  </Fragment>
+                ))}
+              </Fragment>
+            ))}
+          </dl>
+        ) : licences === null ? (
           <>
             <div className="settings-group">
               <Switch
@@ -108,6 +166,12 @@ export function Settings({ sound, haptics, onChange, onClose }: Props) {
               )}
             </div>
             <div className="settings-group">
+              {platform.tablet && (
+                <button type="button" className="setting" onClick={() => setShortcuts(true)}>
+                  <strong>Keyboard shortcuts</strong>
+                  <Icon name="next" />
+                </button>
+              )}
               <button type="button" className="setting" onClick={() => platform.openPage('support')}>
                 <strong>Support</strong>
                 <Icon name="next" />

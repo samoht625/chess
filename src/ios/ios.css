@@ -266,29 +266,29 @@ html[data-native] .sparkline {
 /* ---------- Open iPhone Duo: two halves that meet at the hinge ---------- */
 
 @media (max-width: 1099px) and (min-aspect-ratio: 1/1) {
-  html[data-native] .screen {
+  html[data-native]:not([data-tablet]) .screen {
     --hinge: var(--fold-x, 50vw);
     --half-gap: var(--crease, 12px);
     --board-fit: min(var(--hinge) - var(--pad-l) - var(--half-gap), 100dvh - var(--pad-t) - var(--pad-b));
     grid-template-columns: calc(var(--hinge) - var(--pad-l)) minmax(0, 1fr);
   }
 
-  html[data-native] .screen.review {
+  html[data-native]:not([data-tablet]) .screen.review {
     --board-fit: min(var(--hinge) - var(--pad-l) - var(--half-gap), 100dvh - var(--pad-t) - var(--pad-b) - var(--dock));
   }
 
-  html[data-native] .screen > * {
+  html[data-native]:not([data-tablet]) .screen > * {
     margin-left: var(--half-gap);
   }
 
-  html[data-native] .screen > :is(.area-board, .stage) {
+  html[data-native]:not([data-tablet]) .screen > :is(.area-board, .stage) {
     margin: 0 var(--half-gap) 0 0;
   }
 }
 
 @media (min-width: 760px) and (max-width: 1099px) and (min-height: 541px) and (min-aspect-ratio: 1/1) {
   /* The sheet stays on the right-hand page, off the fold. */
-  html[data-native] .settings {
+  html[data-native]:not([data-tablet]) .settings {
     padding-left: calc(var(--fold-x, 50vw) + var(--crease, 12px));
   }
 }
@@ -322,7 +322,7 @@ html[data-native] .sparkline {
     padding-block: max(10px, var(--safe-t)) max(10px, var(--safe-b));
   }
 
-  html[data-native] .settings-body:not(:has(.licences)) {
+  html[data-native] .settings-body:not(:has(.licences, .shortcuts)) {
     display: grid;
     grid-template-columns: 1fr 1fr;
     align-items: start;
@@ -409,7 +409,7 @@ html[data-native] .sparkline {
   }
 }
 
-/* iPad in portrait has room for the board above the setup. */
+/* Tall tablets have room for the board above the setup. */
 @media (min-width: 740px) and (min-height: 1000px) and (max-aspect-ratio: 1/1) {
   html[data-native] .setup {
     --board: clamp(200px, 100dvh - 800px, 560px);
@@ -462,22 +462,6 @@ html[data-native] .sparkline {
 
   html[data-native] .review .caption {
     font-size: 15px;
-  }
-}
-
-/* ---------- iPad in landscape ---------- */
-
-@media (min-width: 1100px) and (min-aspect-ratio: 1/1) {
-  html[data-native] .screen {
-    --pad-t: max(28px, var(--safe-t));
-    --pad-b: max(28px, var(--safe-b));
-    --panel: clamp(380px, 30vw, 440px);
-    --board-fit: min(100dvh - var(--pad-t) - var(--pad-b), 100vw - var(--panel) - 96px);
-  }
-
-  html[data-native] .screen.review {
-    --panel: clamp(380px, 32vw, 460px);
-    --board-fit: min(100dvh - var(--pad-t) - var(--pad-b) - var(--dock), 100vw - var(--panel) - 96px);
   }
 }
 

@@ -53,13 +53,14 @@ capture() { # udid name
   [[ -z "$best" ]] || mv "$best" "$SHOTS_DIR/$2.png"
 }
 
+TURN=""
 shoot() { # udid tmp name scene
   xcrun simctl terminate "$1" "$BUNDLE_ID" >/dev/null 2>&1
   local marker="$2/staged"
   mkdir -p "$2"
   rm -f "$marker"
   node scripts/ios-stage.mjs "$4" > "$2/stage.js" || return 0
-  xcrun simctl launch "$1" "$BUNDLE_ID" -staged YES >/dev/null || return 0
+  xcrun simctl launch "$1" "$BUNDLE_ID" -staged YES ${TURN:+-landscape YES} >/dev/null || return 0
   local waited=0
   while [[ ! -f "$marker" && $waited -lt $WAIT ]]; do sleep 1; waited=$((waited + 1)); done
   echo "$3: $(cat "$marker" 2>/dev/null || echo "not ready after ${WAIT}s")"
@@ -74,7 +75,12 @@ device() { # udid label scenes...
   xcrun simctl bootstatus "$udid" -b >/dev/null || return 0
   xcrun simctl install "$udid" "$APP_PATH" || return 0
   data=$(xcrun simctl get_app_container "$udid" "$BUNDLE_ID" data) || return 0
-  for scene in "$@"; do shoot "$udid" "$data/tmp" "$label-$scene" "$scene"; done
+  for scene in "$@"; do
+    TURN=""
+    [[ "$scene" == side:* ]] && TURN=1
+    shoot "$udid" "$data/tmp" "$label-${scene/:/-}" "${scene#side:}"
+  done
+  TURN=""
   if [[ "$label" == duo && -n "${DUOCTL:-}" ]]; then
     if "$DUOCTL" -d "$udid" open >/dev/null; then
       for scene in "$@"; do shoot "$udid" "$data/tmp" "duo-open-$scene" "$scene"; done
@@ -88,4 +94,5 @@ device() { # udid label scenes...
 
 device "$(find_device 'iPhone \d+ Pro$')" iphone home game cost settings
 device "$(find_device 'iPhone Duo')" duo game result home
-device "$(find_device 'iPad Pro')" ipad home result
+device "$(find_device 'iPad Pro')" ipad game result side:home side:game side:cost side:win
+device "$(find_device 'iPad mini')" ipad-mini home side:result

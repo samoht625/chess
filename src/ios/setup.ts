@@ -8,6 +8,7 @@ let inMatch = false;
 
 platform.native = true;
 platform.haptics = boot.haptics;
+platform.tablet = boot.tablet === true;
 platform.playerName = 'You';
 platform.localDays = true;
 platform.store = shellKV(boot.store, (key, value) => send({ t: 'store', key, value }));
@@ -35,3 +36,4 @@ try {
 }
 
 document.documentElement.dataset.native = 'ios';
+if (platform.tablet) document.documentElement.dataset.tablet = '';

@@ -137,6 +137,29 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             test
 
+      - name: Run iPad Simulator tests
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = [(rt, "Pro" in d["name"], d["name"], d["udid"]) for rt, ds in json.load(sys.stdin)["devices"].items()
+                   if "iOS" in rt for d in ds if d.get("isAvailable") and "iPad" in d["name"]]
+          if not found:
+              sys.exit("No available iPad Simulator found")
+          print(max(found)[3])
+          ')
+          xcrun simctl shutdown all || true
+          xcodebuild \
+            -project "$IOS_PROJECT" \
+            -scheme "$IOS_SCHEME" \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/test-derived-data" \
+            -only-testing:TinyChessTests/GameSmokeTests \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            test-without-building
+          xcrun simctl shutdown all || true
+
       - name: Decide on Simulator screenshots
         id: shots
         if: ${{ !cancelled() }}

@@ -107,11 +107,63 @@ final class GameSmokeTests: XCTestCase {
         XCTAssertEqual(before, after)
         host.setActive(true)
 
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            try await checkWindows(host, web)
+        }
+
         try await run(web, "document.querySelector('.actions [aria-label=Settings]').click()")
         try await wait(web, for: "!!document.querySelector('.settings[open] [role=switch]')")
         try await run(web, "document.querySelector('[aria-label=\"Close settings\"]').click(); window.webkit.messageHandlers.tinychess.postMessage({ t: 'store', key: 'chess.v1', value: null })")
         for _ in 0..<40 where GameStore().values["chess.v1"] != nil { try await Task.sleep(nanoseconds: 100_000_000) }
         XCTAssertNil(GameStore().values["chess.v1"])
+    }
+
+    private func seconds(_ web: WKWebView) async throws -> Int {
+        let text = try await web.evaluateJavaScript("document.querySelector('.clock.running').textContent") as? String ?? ""
+        let parts = text.split(separator: ":").compactMap { Int($0) }
+        XCTAssertEqual(parts.count, 2, text)
+        return parts.count == 2 ? parts[0] * 60 + parts[1] : 0
+    }
+
+    /// An iPad window changes shape mid-game, as in Split View and Stage Manager, and the game carries on.
+    private func checkWindows(_ host: GameViewController, _ web: WKWebView) async throws {
+        XCTAssertNotEqual(Bundle.main.object(forInfoDictionaryKey: "UIRequiresFullScreen") as? Bool, true)
+        XCTAssertEqual(host.supportedInterfaceOrientations, .all)
+        XCTAssertFalse(host.keyCommands?.isEmpty ?? true)
+
+        // The keyboard reaches the page through the shell.
+        host.sendKey(",", command: true)
+        try await wait(web, for: "!!document.querySelector('.settings[open]')")
+        host.sendKey("Escape", command: false)
+        try await wait(web, for: "!document.querySelector('.settings')")
+
+        try await run(web, "window.__same = document.querySelector('.game')")
+        let start = try await seconds(web)
+        let whole = web.frame
+        web.autoresizingMask = []
+        defer {
+            web.frame = whole
+            web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        }
+        let sizes: [(Int, Int)] = [(1180, 820), (820, 1180), (678, 1024), (320, 700), (900, 640), (700, 500)]
+        for (w, h) in sizes {
+            web.frame = CGRect(x: 0, y: 0, width: w, height: h)
+            let beside = w > h ? "panel.left >= board.right - 1" : "panel.top >= board.bottom - 1"
+            try await wait(web, for: """
+            (() => {
+              if (innerWidth !== \(w) || innerHeight !== \(h)) return false;
+              const board = document.querySelector('.board').getBoundingClientRect();
+              const panel = document.querySelector('.area-moves').getBoundingClientRect();
+              return board.width >= 200 && board.right <= innerWidth + 1 && board.bottom <= innerHeight + 1
+                && panel.right <= innerWidth + 1 && panel.bottom <= innerHeight + 1 && \(beside);
+            })()
+            """, seconds: 15)
+        }
+        let kept = try await web.evaluateJavaScript("window.__same === document.querySelector('.game') && document.querySelectorAll('.moves button').length === 9") as? Bool
+        XCTAssertEqual(kept, true)
+        let end = try await seconds(web)
+        XCTAssertLessThanOrEqual(end, start)
+        XCTAssertGreaterThan(end, start - 120)
     }
 }
 

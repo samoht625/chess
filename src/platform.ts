@@ -20,6 +20,8 @@ export interface KV {
 
 export interface Platform {
   native: boolean;
+  /** The app runs on an iPad, where a keyboard is likely. */
+  tablet: boolean;
   /** The device can play haptics. */
   haptics: boolean;
   /** What the player is called at the board. */
@@ -40,6 +42,7 @@ export interface Platform {
 
 export const platform: Platform = {
   native: false,
+  tablet: false,
   haptics: false,
   playerName: 'Tido',
   localDays: false,

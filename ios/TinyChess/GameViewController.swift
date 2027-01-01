@@ -29,11 +29,27 @@ final class GameViewController: UIViewController, WKNavigationDelegate, UIScroll
     private var active = true
     private var sentInsets: NSDictionary?
     private var saving = UIBackgroundTaskIdentifier.invalid
+    private var typing = false
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { inMatch }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { inMatch ? .bottom : [] }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .all }
+
+    override var canBecomeFirstResponder: Bool { true }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        takeKeyboard()
+        #if DEBUG
+        // `-landscape YES` turns a staged launch on its side for screenshots.
+        if stage != nil, UserDefaults.standard.bool(forKey: "landscape") {
+            view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { error in
+                NSLog("TinyChess: could not rotate: %@", error.localizedDescription)
+            }
+        }
+        #endif
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -115,8 +131,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, UIScroll
             "store": store.values,
             "insets": insets(),
             "haptics": haptics.supported,
+            "tablet": UIDevice.current.userInterfaceIdiom == .pad,
         ]
         setInMatch(false)
+        typing = false
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
         var script = "window.__tinychessBoot = \(Self.json(boot));"
@@ -147,6 +165,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, UIScroll
                 let i = self?.view.safeAreaInsets ?? .zero
                 var line = "\(text) after \(Int(Date().timeIntervalSince(began)))s, safe area \(Int(i.top)) \(Int(i.right)) \(Int(i.bottom)) \(Int(i.left))"
                 let all = self?.insets() ?? [:]
+                if let top = all["top"] as? CGFloat, top > i.top { line += ", below window controls \(Int(top))" }
                 if let fold = all["fold"] { line += ", fold \(Self.json(fold))" }
                 if let covered = all["occlusions"] { line += ", covered \(Self.json(covered))" }
                 try? line.write(to: file, atomically: true, encoding: .utf8)
@@ -217,6 +236,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, UIScroll
         UIApplication.shared.isIdleTimerDisabled = on && inMatch
         guard let webView else { return }
         if on {
+            takeKeyboard()
             try? AVAudioSession.sharedInstance().setActive(true)
             haptics.prepare()
         } else {
@@ -227,6 +247,57 @@ final class GameViewController: UIViewController, WKNavigationDelegate, UIScroll
         if !on {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
+    }
+
+    // MARK: Keyboard
+
+    /// WebKit can ignore a hardware keyboard until the page is touched, so the shell catches the game's keys itself.
+    private static let keys: [(input: String, key: String, title: String?)] = [
+        (UIKeyCommand.inputLeftArrow, "ArrowLeft", "Back"),
+        (UIKeyCommand.inputRightArrow, "ArrowRight", "Forward"),
+        (UIKeyCommand.inputUpArrow, "ArrowUp", nil),
+        (UIKeyCommand.inputDownArrow, "ArrowDown", nil),
+        ("\r", "Enter", "Continue"),
+        (UIKeyCommand.inputEscape, "Escape", nil),
+        ("\u{8}", "Backspace", nil),
+        (UIKeyCommand.inputHome, "Home", nil),
+        ("m", "m", "Move with the Keyboard"),
+        ("f", "f", "Flip Board"),
+        ("h", "h", "Hint"),
+        ("s", "s", "Show Me"),
+        ("g", "g", "Whole Game"),
+        ("r", "r", "Recap"),
+        ("1", "1", nil), ("2", "2", nil), ("3", "3", nil),
+        ("q", "q", nil), ("n", "n", nil), ("b", "b", nil),
+    ]
+
+    private static let commands: [UIKeyCommand] = {
+        let settings = UIKeyCommand(title: "Settings", action: #selector(GameViewController.pressed(_:)), input: ",", modifierFlags: .command)
+        settings.wantsPriorityOverSystemBehavior = true
+        return [settings] + keys.map { entry in
+            let command = UIKeyCommand(title: entry.title ?? "", action: #selector(GameViewController.pressed(_:)), input: entry.input, modifierFlags: [])
+            command.wantsPriorityOverSystemBehavior = true
+            return command
+        }
+    }()
+
+    override var keyCommands: [UIKeyCommand]? {
+        // A text field or slider keeps its keys, and so does VoiceOver.
+        typing || UIAccessibility.isVoiceOverRunning ? nil : Self.commands
+    }
+
+    private func takeKeyboard() {
+        guard let webView, webView.window != nil, !typing else { return }
+        if !webView.becomeFirstResponder() { becomeFirstResponder() }
+    }
+
+    @objc private func pressed(_ command: UIKeyCommand) {
+        if command.modifierFlags.contains(.command) { return sendKey(",", command: true) }
+        if let entry = Self.keys.first(where: { $0.input == command.input }) { sendKey(entry.key, command: false) }
+    }
+
+    func sendKey(_ key: String, command: Bool) {
+        webView?.evaluateJavaScript("window.__tinychessShell && window.__tinychessShell.key(\(Self.json([key]))[0], \(command))")
     }
 
     /// Keeps the app running briefly, so the save the page sends on pausing reaches the disk.
@@ -248,7 +319,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, UIScroll
            let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
            let screen = view.window?.windowScene?.screen {
             let local = view.convert(frame, from: screen.coordinateSpace)
-            height = max(0, view.bounds.maxY - local.minY)
+            // A floating iPad keyboard covers no whole edge.
+            if local.maxY >= view.bounds.maxY - 1 { height = max(0, view.bounds.maxY - local.minY) }
         }
         webView.evaluateJavaScript("window.__tinychessShell && window.__tinychessShell.keyboard(\(height))")
     }
@@ -281,6 +353,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, UIScroll
             if active, let kind = body["kind"] as? String { haptics.play(kind) }
         case "hapticsOn":
             haptics.setEnabled(body["on"] as? Bool ?? true)
+        case "typing":
+            typing = body["on"] as? Bool ?? false
         case "match":
             setInMatch(body["on"] as? Bool ?? false)
         case "open":
@@ -310,6 +384,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, UIScroll
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         sendInsets()
+        takeKeyboard()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

@@ -6,6 +6,8 @@ import { audioReturned, setSuspended } from '../platform.ts';
 import '../styles.css';
 import { boot, send, type ShellInsets } from './bridge.ts';
 import './ios.css';
+import './ipad.css';
+import { listenForKeys } from './keys.ts';
 import { layoutFor } from './layout.ts';
 
 const root = document.documentElement;
@@ -62,7 +64,16 @@ document.addEventListener('focusout', () => {
   });
 });
 
-window.__tinychessShell = { pause: setSuspended, insets: applyInsets, keyboard: applyKeyboard, audio: audioReturned };
+const key = listenForKeys((on) => send({ t: 'typing', on }));
+window.__tinychessShell = { pause: setSuspended, insets: applyInsets, keyboard: applyKeyboard, audio: audioReturned, key };
+
+// Hover styles follow a trackpad or mouse, which an iPad may not report as its main pointer.
+window.addEventListener('pointermove', (event) => {
+  if (event.isTrusted) setFlag('pointer', event.pointerType === 'mouse' ? '' : null);
+});
+window.addEventListener('pointerdown', (event) => {
+  if (event.isTrusted) setFlag('pointer', event.pointerType === 'mouse' ? '' : null);
+});
 
 const prevent = (event: Event) => event.preventDefault();
 const outsideField = (event: Event) => {

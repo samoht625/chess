@@ -23,6 +23,7 @@ export interface Boot {
   store: Record<string, string>;
   insets: ShellInsets;
   haptics: boolean;
+  tablet?: boolean;
 }
 
 export interface Shell {
@@ -30,6 +31,8 @@ export interface Shell {
   insets(insets: ShellInsets): void;
   keyboard(height: number): void;
   audio(): void;
+  /** A key the shell caught before the page had the keyboard. */
+  key(key: string, command: boolean): void;
 }
 
 export type Message =
@@ -38,6 +41,7 @@ export type Message =
   | { t: 'haptic'; kind: Haptic }
   | { t: 'hapticsOn'; on: boolean }
   | { t: 'match'; on: boolean }
+  | { t: 'typing'; on: boolean }
   | { t: 'open'; page: SitePage }
   | { t: 'log'; text: string };
 

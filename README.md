@@ -43,6 +43,7 @@ The same code ships as the iOS app **Tiny Chess**, listed on the App Store as Ti
 
 - `src/platform.ts` holds the hooks the shell fills in. The website keeps their defaults.
 - `src/ios/` connects those hooks to the shell, runs the engine from the bundled files and fits the layout to safe areas, the iPhone Duo's camera and hinge, and iPad.
+- On iPad, `src/ios/ipad.css` fits every size in both orientations, Split View, Slide Over and Stage Manager windows. Resizing keeps the game and its clock. Pieces move with touch, Apple Pencil, a trackpad or a keyboard; Settings lists the shortcuts.
 - `src/lib/haptics.ts` decides what is felt, and `ios/TinyChess/Haptics.swift` holds the patterns. Sound and haptics have switches in Settings.
 - Games are saved in a file in the app's Application Support folder. Leaving the app pauses the clock, and streak days follow the device's time zone.
 - `public/privacy/` and `public/support/` are the pages the listing links to.

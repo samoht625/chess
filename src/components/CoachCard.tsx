@@ -325,7 +325,7 @@ function EngineLines({ session, nav, onPreview, idle }: LinesProps) {
             onPreview(null);
             session.follow(row.uci);
           }}
-          onPointerEnter={(event) => event.pointerType === 'mouse' && onPreview(row.uci)}
+          onPointerEnter={(event) => (event.pointerType === 'mouse' || (event.pointerType === 'pen' && !event.buttons)) && onPreview(row.uci)}
         >
           <span className="move">{row.san}</span>
           <span className="score">{row.score}</span>

@@ -1,10 +1,10 @@
 import type { PieceSymbol, Square } from 'chess.js';
-import { type CSSProperties, memo, type PointerEvent, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type FocusEvent, type KeyboardEvent, memo, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { type BoardPiece, PIECE_NAME, piecesOf } from '../lib/chess.ts';
 import type { KingMark } from '../lib/ending.ts';
 import { feel } from '../lib/haptics.ts';
 import type { Color } from '../lib/types.ts';
-import { onSuspend } from '../platform.ts';
+import { onSuspend, platform } from '../platform.ts';
 import type { Arrow, Mark, Ring, Swing } from '../review/marks.ts';
 import { EmblemIcon } from './EmblemIcon.tsx';
 import { Piece } from './Piece.tsx';
@@ -46,6 +46,7 @@ const FILES = 'abcdefgh';
 const DRAG_THRESHOLD = 4;
 const PROMOTIONS: PieceSymbol[] = ['q', 'n', 'r', 'b'];
 const NONE: never[] = [];
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 let nextId = 1;
 
@@ -98,6 +99,7 @@ const place = (square: string, orientation: Color): CSSProperties => {
 };
 
 interface Drag {
+  pointer: number;
   square: Square;
   element: HTMLElement;
   startX: number;
@@ -132,6 +134,10 @@ export const Board = memo(function Board({
   const [dropped, setDropped] = useState<Square | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
+  // The square a keyboard is on, while the board has its focus.
+  const [cursor, setCursor] = useState<Square | null>(null);
+  const lastCursor = useRef<Square | null>(null);
+  if (cursor) lastCursor.current = cursor;
   const shownFen = useRef(fen);
   shownFen.current = fen;
 
@@ -177,7 +183,7 @@ export const Board = memo(function Board({
   );
 
   useEffect(() => {
-    if (!reviewing) return;
+    if (!reviewing && !platform.native) return;
     const release = () => {
       if (!drag.current) return;
       const now = boardRef.current?.getBoundingClientRect();
@@ -186,7 +192,7 @@ export const Board = memo(function Board({
       settle(drag.current);
       drag.current = null;
       setHover(null);
-      setSelected(null);
+      if (reviewing) setSelected(null);
     };
     window.addEventListener('resize', release);
     return () => {
@@ -232,6 +238,11 @@ export const Board = memo(function Board({
   };
 
   const onPointerDown = (event: PointerEvent) => {
+    if (platform.native) {
+      setCursor(null);
+      // A secondary click puts the chosen piece down.
+      if (event.button === 2 && !drag.current) setSelected(null);
+    }
     if (onTouch && !destinations && event.button === 0) return onTouch();
     if (!destinations || promotion || event.button !== 0 || drag.current) return;
     const rect = boardRef.current!.getBoundingClientRect();
@@ -245,12 +256,14 @@ export const Board = memo(function Board({
     }
     boardRef.current!.setPointerCapture(event.pointerId);
     drag.current = {
+      pointer: event.pointerId,
       square,
       element,
       startX: event.clientX,
       startY: event.clientY,
       moved: false,
-      touch: event.pointerType !== 'mouse',
+      // A Pencil's tip hides nothing, so the piece stays under it.
+      touch: event.pointerType !== 'mouse' && !(platform.native && event.pointerType === 'pen'),
       wasSelected: selected === square,
       rect,
     };
@@ -260,7 +273,15 @@ export const Board = memo(function Board({
 
   const onPointerMove = (event: PointerEvent) => {
     const active = drag.current;
-    if (!active) return;
+    if (!active) {
+      // A trackpad, mouse or hovering Pencil shows where a chosen piece would land.
+      if (platform.native && selected && event.pointerType !== 'touch') {
+        const square = locate(event, boardRef.current!.getBoundingClientRect());
+        if (square !== hover) setHover(square);
+      }
+      return;
+    }
+    if (platform.native && event.pointerId !== active.pointer) return;
     if (!active.moved) {
       if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < DRAG_THRESHOLD) return;
       active.moved = true;
@@ -278,22 +299,91 @@ export const Board = memo(function Board({
 
   const onPointerUp = (event: PointerEvent) => {
     const active = drag.current;
-    if (!active) return;
+    if (!active || (platform.native && event.pointerId !== active.pointer)) return;
     drag.current = null;
     setHover(null);
     if (!active.moved) {
       if (active.wasSelected) setSelected(null);
       return;
     }
-    const square = event.type === 'pointercancel' ? null : locate(event, active.rect);
+    const square = event.type === 'pointerup' ? locate(event, active.rect) : null;
     if (square && tryMove(active.square, square, true)) {
       active.element.classList.remove('dragging', 'touch');
       active.element.style.transform = place(square, orientation).transform as string;
       return;
     }
     settle(active);
-    if (event.type !== 'pointercancel') feel.putBack();
+    if (event.type === 'pointerup') feel.putBack();
   };
+
+  // M moves the keyboard onto the board, where it stays while the opponent thinks.
+  const playable = platform.native && destinations !== undefined;
+  const home = () => lastCursor.current ?? squareAt(4, 6, orientation);
+  useEffect(() => {
+    if (!playable) return;
+    const enter = (event: globalThis.KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'm' || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.target instanceof HTMLInputElement) return;
+      event.preventDefault();
+      boardRef.current?.focus({ preventScroll: true });
+      setCursor((at) => at ?? home());
+    };
+    window.addEventListener('keydown', enter);
+    return () => window.removeEventListener('keydown', enter);
+  }, [playable, orientation]);
+
+  const leave = () => {
+    setCursor(null);
+    boardRef.current?.blur();
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!cursor || final || event.metaKey || event.ctrlKey || event.altKey) return;
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const step = ARROWS[key];
+    const press = key === 'Enter' || key === ' ';
+    if (!destinations) {
+      // Waiting for a reply, or for the lesson to go on: only a game keeps the keys.
+      if (reviewing) return;
+      if (key === 'Escape' || key === 'm') leave();
+      else if (!step && !press) return;
+    } else if (promotion) {
+      const type = key === 'Enter' ? 'q' : PROMOTIONS.find((piece) => piece === key);
+      if (type) submit(promotion.from + promotion.to + type);
+      else if (key === 'Escape') cancelPromotion();
+      else if (!step) return;
+    } else if (step) {
+      const { x, y } = position(cursor, orientation);
+      const clamp = (n: number) => Math.max(0, Math.min(7, n));
+      setCursor(squareAt(clamp(x + step[0]), clamp(y + step[1]), orientation));
+    } else if (press) {
+      if (!event.repeat && !(selected && selected !== cursor && tryMove(selected, cursor, false))) {
+        setSelected(selected !== cursor && destinations.has(cursor) ? cursor : null);
+      }
+    } else if (key === 'Escape' && selected) setSelected(null);
+    else if (key === 'Escape' || key === 'm') leave();
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const keyboard = platform.native
+    ? {
+        tabIndex: playable || cursor ? 0 : undefined,
+        onKeyDown,
+        onFocus: (event: FocusEvent<HTMLDivElement>) => {
+          if (event.target === event.currentTarget && event.currentTarget.matches(':focus-visible')) setCursor((at) => at ?? home());
+        },
+        onBlur: () => setCursor(null),
+      }
+    : {};
+  const pointer = platform.native
+    ? {
+        onPointerLeave: () => !drag.current && setHover(null),
+        onLostPointerCapture: onPointerUp,
+      }
+    : {};
+  const aiming = platform.native && hover !== null && targets.some(({ to }) => to === hover);
 
   const cancelPromotion = () => {
     setPromotion(null);
@@ -305,7 +395,9 @@ export const Board = memo(function Board({
   return (
     <div
       ref={boardRef}
-      className={`board${destinations ? ' interactive' : ''}${final ? ' final' : ''}${onTouch ? ' touchable' : ''}`}
+      className={`board${destinations ? ' interactive' : ''}${final ? ' final' : ''}${onTouch ? ' touchable' : ''}${aiming ? ' aiming' : ''}`}
+      {...keyboard}
+      {...pointer}
       role="img"
       aria-label={`Chess board, ${orientation === 'w' ? 'White' : 'Black'} at the bottom`}
       onPointerDown={onPointerDown}
@@ -374,6 +466,7 @@ export const Board = memo(function Board({
           </span>
         </div>
       )}
+      {cursor && !final && (playable || !reviewing) && <div className="square cursor" data-cursor={cursor} style={place(cursor, orientation)} />}
       {awaiting && <div className="awaiting" />}
       {kings.map(({ square, tone, emblem }) => (
         <div key={square} className="square mark-holder" style={place(square, orientation)}>

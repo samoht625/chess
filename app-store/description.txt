@@ -31,6 +31,7 @@ FOLLOW YOUR PROGRESS
 
 MADE FOR IPHONE AND IPAD
 - Tap or drag pieces, in portrait or landscape
+- On iPad, play in any window size with touch, Apple Pencil, a trackpad or a keyboard
 - Leave in the middle of a game and the clock pauses until you come back
 - Haptics on iPhone for moves, captures and results, with a switch to turn them off
 - Works fully offline, with the chess engine running on your device

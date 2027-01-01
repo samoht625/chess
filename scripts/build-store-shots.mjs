@@ -57,7 +57,7 @@ try {
     const device = { viewport: { width: d.screen[0], height: d.screen[1] }, insets: { top: d.top, right: 0, bottom: d.top, left: 0 } };
     const sheet = await app.browser.newPage({ viewport: { width: d.width, height: d.height }, deviceScaleFactor: d.scale });
     for (const s of shots) {
-      const page = await app.open(device, { stage: stageScript(s.scene), scale: d.scale, touch: true, haptics: d.width < d.height });
+      const page = await app.open(device, { stage: stageScript(s.scene), scale: d.scale, touch: true, tablet: d.width > d.height });
       const png = await page.screenshot();
       await page.context().close();
       await sheet.setContent(frame(d, s, png));

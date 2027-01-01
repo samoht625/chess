@@ -1,11 +1,11 @@
 /**
  * Runs the iOS bundle in headless Chrome against a stand-in for the native shell.
- * Usage: npm run build:ios && npm run e2e:ios   (CHROME overrides the browser path)
+ * Usage: npm run build:ios && npm run e2e:ios   (CHROME overrides the browser path, ONLY picks steps by name)
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { layoutFor } from '../src/ios/layout.ts';
-import { DEVICES, serveApp } from './ios-shell.mjs';
+import { DEVICES, serveApp, WINDOWS } from './ios-shell.mjs';
 import { seedFor, stageScript } from './ios-stage.mjs';
 import { checkLayout, driver, layoutTour, sampleSeed } from './review-flows.mjs';
 import { gameFrom } from './sample.ts';
@@ -141,7 +141,7 @@ async function moments() {
 
 /** Everything to see or touch is inside the safe area and clear of the camera and a bent hinge. */
 async function checkClear(page, device, label) {
-  const { viewport, insets } = DEVICES[device];
+  const { viewport, insets } = DEVICES[device] ?? WINDOWS[device];
   const layout = layoutFor(insets, viewport.width, viewport.height);
   const wrong = await page.evaluate(
     ({ layout, covered, bent }) => {
@@ -184,25 +184,48 @@ const LEAST = {
   'ipad-upright': [900, 800],
   'ipad-mini': [680, 600],
 };
+const ALL = { ...DEVICES, ...WINDOWS };
 
-async function layouts(device) {
-  for (const scene of ['home', 'settings', 'game', 'win', 'result']) {
-    const page = await app.open(device, { stage: stageScript(scene), haptics: !device.startsWith('ipad') });
+/** The least board an iPad window should give: most of the short side, less what the panel needs. */
+function leastIn(device) {
+  if (LEAST[device]) return LEAST[device];
+  const { viewport: { width: w, height: h }, insets } = ALL[device];
+  if (w > h) return [Math.min(h - 120, w - 420), Math.min(h - 240, w - 440)];
+  return [Math.min(w - 70, h - 380 - insets.top), Math.min(w - 70, h - 520 - insets.top)];
+}
+
+/** In a wide window the panel stands beside the board; in a tall one, under it. */
+async function checkArrangement(page, device, panel, label) {
+  const { width, height } = ALL[device].viewport;
+  const board = await page.locator('.board').boundingBox();
+  const side = await page.locator(panel).boundingBox();
+  if (width > height) assert.ok(side.x >= board.x + board.width - 1, `${label}: ${panel} is not beside the board`);
+  else assert.ok(side.y >= board.y + board.height - 1, `${label}: ${panel} is not under the board`);
+}
+
+async function layouts(device, scenes = ['home', 'settings', 'game', 'win', 'result']) {
+  const [leastGame, leastReview] = leastIn(device);
+  for (const scene of scenes) {
+    const page = await app.open(device, { stage: stageScript(scene) });
     const label = `${device} ${scene}`;
     await checkClear(page, device, label);
-    if (scene === 'settings' && device.startsWith('ipad')) assert.equal(await page.getByRole('switch').count(), 1);
+    if (scene === 'settings' && ALL[device].tablet) assert.equal(await page.getByRole('switch').count(), 1);
     if (scene === 'game') {
       const { width } = await page.locator('.board').boundingBox();
-      assert.ok(width >= LEAST[device][0], `${label}: board ${width}`);
+      assert.ok(width >= leastGame, `${label}: board ${width}`);
+      await checkArrangement(page, device, '.area-moves', label);
     }
-    if (scene === 'result') await checkLayout(page, label, LEAST[device][1]);
+    if (scene === 'result') {
+      await checkArrangement(page, device, '.coach', label);
+      await checkLayout(page, label, leastReview);
+    }
     await page.context().close();
   }
 }
 
 async function tour(device) {
   const page = await app.open(device, { seed: sampleSeed() });
-  await layoutTour(page, device, undefined, LEAST[device][1]);
+  await layoutTour(page, device, undefined, leastIn(device)[1]);
   await page.context().close();
 }
 
@@ -221,8 +244,151 @@ async function unfold() {
   await page.context().close();
 }
 
+async function resize(page, device) {
+  await page.evaluate((insets) => window.__tinychessShell.insets(insets), ALL[device].insets);
+  await page.setViewportSize(ALL[device].viewport);
+  await page.waitForTimeout(80);
+}
+
+const seconds = (text) => text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
+
+async function centre(page, square) {
+  const box = await page.locator('.board').boundingBox();
+  return [box.x + ((square.charCodeAt(0) - 97 + 0.5) * box.width) / 8, box.y + ((8 - Number(square[1]) + 0.5) * box.height) / 8];
+}
+
+/** Rotating an iPad and resizing its window keeps the game, the clock, the chosen piece and the lesson. */
+async function windows() {
+  const shapes = ['ipad-upright', 'split-half', 'split-third', 'slide-over', 'window-wide', 'window-low', 'ipad-mini-side', 'ipad'];
+  let page = await app.open('ipad', { seed: game('e4 e5 Nf3 Nc6') });
+  await turn(page);
+  await page.evaluate(() => (window.same = document.querySelector('.game')));
+  await driver(page).tap('f1');
+  await page.waitForTimeout(1100);
+  let last = seconds(await clock(page));
+  assert.ok(last < 500);
+  for (const shape of shapes) {
+    await resize(page, shape);
+    await checkClear(page, shape, `resized to ${shape}`);
+    await checkArrangement(page, shape, '.area-moves', shape);
+    const now = seconds(await clock(page));
+    assert.ok(now <= last && now > last - 5, `${shape}: clock went from ${last} to ${now}`);
+    last = now;
+    assert.equal(await page.locator('.square.selected').count(), 1, `${shape}: selection lost`);
+  }
+  // A resize in the middle of a drag puts the piece back.
+  await page.mouse.move(...(await centre(page, 'f1')));
+  await page.mouse.down();
+  await page.mouse.move(...(await centre(page, 'c4')), { steps: 5 });
+  await resize(page, 'window-wide');
+  await page.mouse.up();
+  assert.equal(await page.locator('.piece.dragging').count(), 0);
+  assert.equal((await saved(page)).active.moves.length, 4);
+  await driver(page).tap('c4');
+  assert.equal((await saved(page)).active.moves[4].san, 'Bc4');
+  await resize(page, 'split-half');
+  await turn(page);
+  assert.ok(await page.evaluate(() => window.same === document.querySelector('.game')));
+  await page.context().close();
+
+  page = await app.open('ipad', { seed: sampleSeed() });
+  const d = driver(page);
+  await d.open();
+  await d.state('reply');
+  await d.move('d8d4');
+  await d.state('punish');
+  for (const shape of shapes) {
+    await resize(page, shape);
+    await d.state('punish');
+    await checkArrangement(page, shape, '.coach', shape);
+  }
+  await page.context().close();
+}
+
+/** Apple Pencil, trackpad and keyboard. */
+async function inputs() {
+  let page = await app.open('ipad-air-side', { seed: { side: 'w', sound: false } });
+  const shellKey = (key, command = false) => page.evaluate(([key, command]) => window.__tinychessShell.key(key, command), [key, command]);
+  await page.locator('.start').waitFor();
+
+  // A slider keeps the arrow keys.
+  await page.locator('input[type=range]').focus();
+  assert.deepEqual((await sent(page, 'typing')).at(-1), { t: 'typing', on: true });
+  await page.locator('input[type=range]').blur();
+  await page.waitForFunction(() => window.shellLog.filter((m) => m.t === 'typing').at(-1).on === false);
+
+  await shellKey(',', true);
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+  await page.locator('.shortcuts').waitFor();
+  await shellKey('Escape');
+  await page.locator('.settings').waitFor({ state: 'detached' });
+
+  await shellKey('Enter');
+  await turn(page);
+
+  // Trackpad: hovering shows the target, and dragging keeps the piece under the pointer.
+  const d = driver(page);
+  await d.tap('e2');
+  await page.mouse.move(...(await centre(page, 'e4')), { steps: 3 });
+  await page.locator('.board.aiming .square.hover').waitFor();
+  await page.mouse.click(...(await centre(page, 'e4')), { button: 'right' });
+  assert.equal(await page.locator('.square.selected').count(), 0);
+  await page.mouse.move(...(await centre(page, 'e2')));
+  await page.mouse.down();
+  await page.mouse.move(...(await centre(page, 'e4')), { steps: 6 });
+  assert.equal(await page.locator('.piece.dragging:not(.touch)').count(), 1);
+  await page.mouse.up();
+  await turn(page);
+
+  // Pencil.
+  const cdp = await page.context().newCDPSession(page);
+  const pen = (type, [x, y], buttons) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1, pointerType: 'pen' });
+  const from = await centre(page, 'g1');
+  const to = await centre(page, 'f3');
+  await pen('mousePressed', from, 1);
+  for (let i = 1; i <= 6; i++) await pen('mouseMoved', [from[0] + ((to[0] - from[0]) * i) / 6, from[1] + ((to[1] - from[1]) * i) / 6], 1);
+  assert.equal(await page.locator('.piece.dragging:not(.touch)').count(), 1);
+  await pen('mouseReleased', to, 0);
+  assert.equal((await saved(page)).active.moves[2].san, 'Nf3');
+  await turn(page);
+
+  // Keyboard: M, then arrows and Return play a2-a4.
+  await shellKey('m');
+  assert.equal(await page.locator('[data-cursor]').getAttribute('data-cursor'), 'e2');
+  for (let i = 0; i < 4; i++) await shellKey('ArrowLeft');
+  await shellKey('Enter');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  assert.equal((await saved(page)).active.moves[4].san, 'a4');
+  await turn(page);
+  assert.equal(await page.locator('[data-cursor]').getAttribute('data-cursor'), 'a4');
+  await shellKey('Escape');
+  assert.equal(await page.locator('[data-cursor]').count(), 0);
+  await shellKey('f');
+  assert.match(await page.locator('.board').getAttribute('aria-label'), /Black/);
+  await shellKey('ArrowLeft');
+  await page.getByRole('button', { name: 'Back to live' }).waitFor();
+  await page.context().close();
+
+  page = await app.open('ipad', { seed: sampleSeed() });
+  const r = driver(page);
+  await r.open();
+  await r.state('reply');
+  await shellKey('h');
+  await page.locator('.hint').waitFor();
+  await shellKey('s');
+  await r.state('punish');
+  await shellKey('Enter');
+  await shellKey('g');
+  await page.locator('.review[data-place=game]').waitFor();
+  await page.context().close();
+}
+
 const failed = [];
+const only = process.env.ONLY;
 const step = async (name, work) => {
+  if (only && !new RegExp(only).test(name)) return;
   try {
     await work();
     console.log(`ok  ${name}`);
@@ -233,12 +399,15 @@ const step = async (name, work) => {
 };
 
 try {
-  await Promise.all([step('play', play), step('moments', moments), step('unfold', unfold)]);
-  const devices = Object.keys(DEVICES);
-  for (let i = 0; i < devices.length; i += 4) {
-    await Promise.all(devices.slice(i, i + 4).map((device) => step(`layout ${device}`, () => layouts(device))));
-  }
-  await Promise.all(['iphone', 'duo-folded', 'duo-open', 'ipad'].map((device) => step(`review ${device}`, () => tour(device))));
+  const batches = async (names, work, size = 4) => {
+    for (let i = 0; i < names.length; i += size) await Promise.all(names.slice(i, i + size).map(work));
+  };
+  await Promise.all([step('play', play), step('moments', moments), step('unfold', unfold), step('windows', windows), step('inputs', inputs)]);
+  await batches(Object.keys(DEVICES), (device) => step(`layout ${device}`, () => layouts(device)));
+  await batches(Object.keys(WINDOWS), (device) => step(`layout ${device}`, () => layouts(device, ['home', 'game', 'win', 'result'])), 6);
+  await batches(['iphone', 'duo-folded', 'duo-open', 'ipad', 'ipad-mini', 'ipad-mini-side', 'split-third', 'window-wide'], (device) =>
+    step(`review ${device}`, () => tour(device)),
+  );
   assert.deepEqual(failed, []);
   assert.deepEqual(app.problems, []);
 } finally {
