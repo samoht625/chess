@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { type Ending, endedByMove, GLIDE_MS, HOLD_MS, REDUCED_HOLD_MS } from './lib/ending.ts';
+import { feel } from './lib/haptics.ts';
 import { play } from './lib/sound.ts';
 import { REDUCED_MOTION } from './useMedia.ts';
 
@@ -17,6 +18,7 @@ export function useEnding(ending: Ending | null): Stage {
     const settle = setTimeout(() => {
       setStage('settled');
       play(ending.outcome);
+      feel.end(ending.outcome);
     }, glide);
     const reveal = setTimeout(() => setStage('result'), glide + (reduced ? REDUCED_HOLD_MS : HOLD_MS));
     return () => {

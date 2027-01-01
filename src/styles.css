@@ -20,10 +20,15 @@
   --win: #a9cf93;
   --loss: #ee8063;
   --gap: 12px;
-  --pad-t: max(12px, env(safe-area-inset-top));
-  --pad-b: max(12px, env(safe-area-inset-bottom));
-  --pad-l: max(12px, env(safe-area-inset-left));
-  --pad-r: max(12px, env(safe-area-inset-right));
+  /* The iOS shell sets these from the device's safe area. */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --pad-t: max(12px, var(--safe-t));
+  --pad-b: max(12px, var(--safe-b));
+  --pad-l: max(12px, var(--safe-l));
+  --pad-r: max(12px, var(--safe-r));
   font-family: 'Geist Variable', -apple-system, BlinkMacSystemFont, sans-serif;
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
@@ -1590,12 +1595,12 @@ input[type='range']::-moz-range-thumb {
 @media (max-aspect-ratio: 1/1) {
   .screen {
     --gap: 8px;
-    --pad-b: max(8px, env(safe-area-inset-bottom));
+    --pad-b: max(8px, var(--safe-b));
     /* Height that the bars, moves and buttons need around the board. */
     --rest: 200px;
-    --board: min(100vw, 100dvh - var(--rest) - env(safe-area-inset-top) - var(--pad-b));
+    --board: min(100vw, 100dvh - var(--rest) - var(--safe-t) - var(--pad-b));
     grid-template-columns: minmax(0, 1fr);
-    padding: env(safe-area-inset-top) 0 var(--pad-b);
+    padding: var(--safe-t) 0 var(--pad-b);
     row-gap: var(--gap);
   }
 

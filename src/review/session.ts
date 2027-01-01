@@ -24,6 +24,8 @@ export interface SessionState {
 
 export interface SessionHooks {
   sound: (sound: Sound) => void;
+  /** What the player's own doing in the review feels like. */
+  feel?: (moment: 'step' | 'answer' | 'found') => void;
   onResult: (index: number, result: LessonResult) => void;
   onReviewed: (at: number) => void;
 }
@@ -279,7 +281,9 @@ export class Session {
     if (place.kind === current.kind && (place.kind !== 'lesson' || (current.kind === 'lesson' && current.index === place.index))) {
       if (place.kind === 'game' && count !== undefined) {
         this.stopAutoplay();
-        this.set({ game: N.seek(N.leave(this.state.game), count), autoplay: false });
+        const next = N.seek(N.leave(this.state.game), count);
+        if (next.at !== this.state.game.at || next.line !== this.state.game.line) this.hooks.feel?.('step');
+        this.set({ game: next, autoplay: false });
       }
       return;
     }
@@ -322,8 +326,10 @@ export class Session {
   }
 
   private heard(before: L.LessonState, after: L.LessonState) {
-    if (after.phase !== before.phase) this.hooks.sound('found');
-    else if (after.attempt?.outcome) this.hooks.sound('miss');
+    if (after.phase !== before.phase) {
+      this.hooks.sound('found');
+      this.hooks.feel?.('found');
+    } else if (after.attempt?.outcome) this.hooks.sound('miss');
   }
 
   hint = () => this.act(L.addHint);
@@ -335,7 +341,10 @@ export class Session {
   showMe = () =>
     this.act((state) => {
       const next = L.showMe(state);
-      if (next !== state) this.hooks.sound(soundFor(N.moveOf(next.nav)!.san));
+      if (next !== state) {
+        this.hooks.sound(soundFor(N.moveOf(next.nav)!.san));
+        this.hooks.feel?.('step');
+      }
       return next;
     });
 
@@ -366,6 +375,7 @@ export class Session {
     const next = N.play(this.nav, uci);
     if (next === this.nav) return;
     this.hooks.sound(soundFor(N.moveOf(next)!.san));
+    this.hooks.feel?.('answer');
     this.move(next);
   };
 
@@ -375,6 +385,7 @@ export class Session {
     const next = N.explore(this.nav, [uci], ['engine']);
     if (next === this.nav) return;
     this.hooks.sound(soundFor(N.moveOf(next)!.san));
+    this.hooks.feel?.('step');
     this.move(next);
   };
 
@@ -387,6 +398,7 @@ export class Session {
     }
     const step: Step = next.attempt?.step ?? N.moveOf(next.nav)!;
     this.hooks.sound(soundFor(step.san));
+    if (next.phase === state.phase) this.hooks.feel?.('answer');
     this.heard(state, next);
     const base = this.baseline(lesson);
     this.change(lesson.index, next);
@@ -421,6 +433,7 @@ export class Session {
     const next = N.seek(nav, at);
     if (next.at === nav.at) return;
     if (next.at === nav.at + 1) this.hooks.sound(soundFor(N.moveOf(next)!.san));
+    this.hooks.feel?.('step');
     this.move(next);
   };
 

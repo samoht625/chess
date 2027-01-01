@@ -4,8 +4,10 @@ import type { Engine } from '../engine/engine.ts';
 import { openingName } from '../engine/openings.ts';
 import { other, parseUci, piecesOf, START_FEN, turnOf } from '../lib/chess.ts';
 import { kingMarks } from '../lib/ending.ts';
+import { feel } from '../lib/haptics.ts';
 import type { Streak } from '../lib/streak.ts';
 import type { ActiveGame, EndReason, GameRecord, MoveRecord, Outcome } from '../lib/types.ts';
+import { platform } from '../platform.ts';
 import type { Analysis } from '../useAnalysis.ts';
 import { useEnding } from '../useEnding.ts';
 import { useGame, type DrawOffer } from '../useGame.ts';
@@ -39,6 +41,8 @@ interface Props {
   rating: number;
   sound: boolean;
   onSound: (on: boolean) => void;
+  /** Opens the settings sheet, which then takes the place of the sound button. */
+  onSettings?: () => void;
   onChange: (game: ActiveGame) => void;
   onFinish: (game: ActiveGame, outcome: Outcome, reason: EndReason) => void;
   /** Set once the game is over and saved. */
@@ -61,6 +65,7 @@ export function Game({
   rating,
   sound,
   onSound,
+  onSettings,
   onChange,
   onFinish,
   result,
@@ -68,7 +73,7 @@ export function Game({
   onRematch,
   onNewGame,
 }: Props) {
-  const { game, ending, turn, userTurn, turnStart, destinations, commit, resign, offerDraw, drawOffer, persona } = useGame({
+  const { game, ending, turn, userTurn, turnStart, pausedAt, destinations, commit, resign, offerDraw, drawOffer, persona } = useGame({
     initial,
     engine,
     onChange,
@@ -105,7 +110,8 @@ export function Game({
     if (!revealed || !screen || !card) return;
     const fit = () => {
       const board = screen.querySelector<HTMLElement>('.area-board')!;
-      const top = parseFloat(getComputedStyle(screen).paddingTop) + RESULT_MARGIN;
+      const style = getComputedStyle(screen);
+      const top = Math.max(parseFloat(style.paddingTop) + RESULT_MARGIN, parseFloat(style.getPropertyValue('--clear-top')) || 0);
       const room = card.offsetTop - RESULT_MARGIN - top;
       const scale = Math.min(1, (screen.clientWidth - 2 * RESULT_MARGIN) / board.offsetWidth, room / board.offsetHeight);
       const shift = top + (room - board.offsetHeight * scale) / 2 - board.offsetTop;
@@ -163,7 +169,7 @@ export function Game({
   const bar = (side: typeof color) => (
     <PlayerBar
       className={side === orientation ? 'area-bottom' : 'area-top'}
-      name={side === color ? 'Tido' : persona.name}
+      name={side === color ? platform.playerName : persona.name}
       rating={side !== color ? game.elo : result && !revealed ? result.record.ratingBefore : rating}
       color={side}
       fen={fen}
@@ -171,6 +177,7 @@ export function Game({
       <Clock
         base={clocks[side]}
         since={turn === side && !ending ? turnStart : null}
+        pausedAt={pausedAt}
         label={side === color ? 'Your time' : 'Opponent time'}
       />
     </PlayerBar>
@@ -209,7 +216,14 @@ export function Game({
           )}
           {live && !ending && drawOffer !== 'idle' && <span role="status">{DRAW_TEXT[drawOffer](persona.name)}</span>}
         </div>
-        <MoveList moves={moves} current={count} onSelect={(next) => setViewed(next === moves.length ? null : next)} />
+        <MoveList
+          moves={moves}
+          current={count}
+          onSelect={(next) => {
+            if (next !== count) feel.step();
+            setViewed(next === moves.length ? null : next);
+          }}
+        />
       </section>
       {revealed ? (
         <div className={`area-actions actions over-peek${showing ? ' hidden' : ''}`} inert={showing}>
@@ -227,10 +241,17 @@ export function Game({
             <Icon name="flip" />
             <span>Flip</span>
           </button>
-          <button type="button" onClick={() => onSound(!sound)} aria-label={sound ? 'Mute sounds' : 'Turn sounds on'}>
-            <Icon name={sound ? 'sound' : 'muted'} />
-            <span>{sound ? 'Sound' : 'Muted'}</span>
-          </button>
+          {onSettings ? (
+            <button type="button" onClick={onSettings} aria-label="Settings">
+              <Icon name="settings" />
+              <span>Settings</span>
+            </button>
+          ) : (
+            <button type="button" onClick={() => onSound(!sound)} aria-label={sound ? 'Mute sounds' : 'Turn sounds on'}>
+              <Icon name={sound ? 'sound' : 'muted'} />
+              <span>{sound ? 'Sound' : 'Muted'}</span>
+            </button>
+          )}
           <button
             type="button"
             className={drawOffer === 'offered' ? 'accept' : undefined}

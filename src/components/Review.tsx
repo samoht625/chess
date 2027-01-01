@@ -2,9 +2,11 @@ import type { Square } from 'chess.js';
 import { type PointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Engine } from '../engine/engine.ts';
 import { parseUci, turnOf } from '../lib/chess.ts';
+import { feel } from '../lib/haptics.ts';
 import { play } from '../lib/sound.ts';
 import type { Streak } from '../lib/streak.ts';
 import type { GameRecord } from '../lib/types.ts';
+import { isSuspended, onSuspend } from '../platform.ts';
 import { LIVE_MS, LIVE_MS_TOUCH } from '../review/config.ts';
 import * as L from '../review/lesson.ts';
 import * as N from '../review/lines.ts';
@@ -156,6 +158,7 @@ export function Review({ record, games, engine, streak, analysis, onAnalyze, onS
         engine,
         {
           sound: play,
+          feel: (moment) => feel[moment](),
           onResult: (index, result) => onSave(record.id, (game) => withResult(game, index, result)),
           onReviewed: (at) => onSave(record.id, (game) => withReviewed(game, at)),
         },
@@ -176,9 +179,14 @@ export function Review({ record, games, engine, streak, analysis, onAnalyze, onS
 
   useEffect(() => {
     session.start();
-    const onVisibility = () => session.pause(document.visibilityState === 'hidden');
+    const onVisibility = () => session.pause(document.visibilityState === 'hidden' || isSuspended());
     document.addEventListener('visibilitychange', onVisibility);
+    const off = onSuspend((paused) => {
+      if (paused && session.state.autoplay) session.toggleAutoplay();
+      session.pause(paused);
+    });
     return () => {
+      off();
       document.removeEventListener('visibilitychange', onVisibility);
       session.close();
     };

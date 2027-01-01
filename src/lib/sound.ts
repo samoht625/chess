@@ -1,3 +1,4 @@
+import { isSuspended, onAudioReturned, onSuspend } from '../platform.ts';
 import type { Outcome } from './types.ts';
 
 let context: AudioContext | null = null;
@@ -7,9 +8,20 @@ export const setSoundEnabled = (on: boolean) => void (enabled = on);
 
 /** Browsers only start audio from a user gesture, so call this from one. */
 export function unlockSound() {
+  if (isSuspended()) return;
   context ??= new AudioContext({ latencyHint: 'interactive' });
-  if (context.state !== 'running') void context.resume();
+  if (context.state !== 'running') context.resume().catch(() => {});
 }
+
+const wake = () => {
+  if (context && !isSuspended() && context.state !== 'running') context.resume().catch(() => {});
+};
+onSuspend((paused) => {
+  if (!context) return;
+  if (paused) context.suspend().catch(() => {});
+  else wake();
+});
+onAudioReturned(wake);
 
 /** A short wooden knock: filtered noise for the contact, a falling sine for the body. */
 function knock(at: number, pitch: number, volume: number) {

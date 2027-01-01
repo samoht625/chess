@@ -1,0 +1,466 @@
+/* iPad: every size and orientation, Split View, Slide Over and freely sized windows. */
+
+/* Narrow windows: the rating presets and the buttons under the board tighten up. */
+html[data-tablet] .presets {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+
+html[data-tablet] .presets button {
+  font-size: 13px;
+}
+
+/* ---------- Trackpad, mouse and hovering Pencil ---------- */
+
+html[data-native] .board {
+  outline: none;
+}
+
+html[data-native] .board.aiming {
+  cursor: pointer;
+}
+
+html[data-native] .square.cursor {
+  z-index: 4;
+  box-shadow: inset 0 0 0 max(3px, calc(var(--board) / 140)) #2f6fd0, inset 0 0 0 max(5px, calc(var(--board) / 90)) rgb(255 253 247 / 0.85);
+}
+
+html[data-pointer] .primary:hover,
+html[data-pointer] .controls .primary:hover {
+  background: #b9dba5;
+}
+
+html[data-pointer] :is(.secondary:hover, .controls button:hover:enabled:not(.primary, .cream), .lines button:hover, .lessons button:hover, .topbar button:hover:not([aria-current])) {
+  background: #35443a;
+}
+
+html[data-pointer] .controls .cream:hover {
+  background: #fffaf0;
+}
+
+html[data-pointer] :is(.actions button:hover:enabled:not(.danger), .segmented button:hover:not([aria-pressed='true']), .open-settings:hover, .settings header .round:hover) {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+html[data-pointer] :is(.setting:hover, .history button:hover) {
+  background: var(--surface-2);
+}
+
+html[data-pointer] .compare button:hover:enabled:not([aria-pressed='true']) {
+  background: color-mix(in srgb, var(--mode) 24%, var(--surface));
+}
+
+html[data-pointer] .link:hover {
+  color: var(--ink);
+}
+
+html[data-pointer] .moves button:hover:not([aria-current], .lesson-link) {
+  background: var(--surface-2);
+}
+
+/* ---------- Keyboard shortcuts in Settings ---------- */
+
+.shortcuts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 0;
+  padding: 14px 16px;
+  font-size: 14.5px;
+  color: var(--ink-2);
+  background: var(--surface);
+  border-radius: 14px;
+}
+
+.shortcuts .group {
+  grid-column: 1 / -1;
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.shortcuts .group:first-child {
+  margin-top: 0;
+}
+
+.shortcuts dt {
+  display: flex;
+  gap: 4px;
+}
+
+.shortcuts dd {
+  margin: 0;
+}
+
+.shortcuts kbd {
+  min-width: 26px;
+  padding: 2px 7px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: center;
+  color: var(--ink);
+  background: var(--surface-2);
+  border-radius: 6px;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+/* ---------- Wide windows: the board takes the height, the panel stands beside it ---------- */
+
+@media (min-height: 541px) and (min-aspect-ratio: 1/1) {
+  html[data-tablet] .screen {
+    --edge: clamp(14px, 2vw, 24px);
+    --between: clamp(18px, 2.6vw, 36px);
+    --least-t: max(var(--edge), var(--safe-t));
+    --least-b: max(var(--edge), var(--safe-b));
+    --tall: calc(100dvh - var(--least-t) - var(--least-b));
+    /* When width limits the board, the panel still lines up with it. */
+    --spare: clamp(0px, (var(--tall) - var(--board) - var(--under, 0px)) / 2, max(0px, (var(--tall) - 640px) / 2));
+    --pad-t: calc(var(--least-t) + var(--spare));
+    --pad-b: calc(var(--least-b) + var(--spare));
+    --pad-l: max(var(--edge), var(--safe-l));
+    --pad-r: max(var(--edge), var(--safe-r));
+    --panel: clamp(330px, 30vw, 440px);
+    --room: calc(100vw - var(--panel) - var(--between) - var(--pad-l) - var(--pad-r));
+    --board-fit: min(var(--tall), var(--room));
+    grid-template-columns: var(--board) var(--panel);
+    justify-content: center;
+    column-gap: var(--between);
+  }
+
+  html[data-tablet] .screen.review {
+    --panel: clamp(380px, 32vw, 460px);
+    --under: var(--dock);
+    --board-fit: min(var(--tall) - var(--dock), var(--room));
+  }
+
+  html[data-tablet] .screen > * {
+    margin: 0;
+  }
+
+  html[data-tablet] .setup {
+    --spare: 0px;
+  }
+
+  html[data-tablet] .setup .panel {
+    overflow-y: auto;
+  }
+
+  html[data-tablet] .setup .panel > :not(.history) {
+    flex: none;
+  }
+}
+
+/* Split View and smaller windows keep the result card compact. */
+@media (min-height: 541px) and (max-width: 1099px) and (min-aspect-ratio: 1/1) {
+  html[data-tablet] .actions {
+    gap: 6px;
+  }
+
+  html[data-tablet] .actions button {
+    gap: 5px;
+    font-size: 13px;
+  }
+
+  html[data-tablet] .over-stats {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  html[data-tablet] .over-rating {
+    gap: 8px;
+    font-size: 18px;
+  }
+
+  html[data-tablet] .over-rating strong {
+    font-size: 38px;
+    line-height: 1.1;
+  }
+
+  html[data-tablet] .over-rating em {
+    font-size: 16px;
+  }
+
+  html[data-tablet] .game > .game-over {
+    align-self: end;
+    animation-delay: 120ms;
+  }
+
+  html[data-tablet] .game > .area-moves {
+    transition: margin-bottom 560ms cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+
+  html[data-tablet] .showing-result > .area-moves {
+    margin-bottom: calc(var(--card-height) - 46px);
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
+/* ---------- Low, wide windows ---------- */
+
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  html[data-tablet] .screen {
+    --pad-t: max(12px, var(--safe-t));
+    --pad-b: max(12px, var(--safe-b));
+    --half-gap: 10px;
+    --room: calc(100vw - var(--pad-l) - var(--pad-r) - 20px - 300px);
+    --board-fit: min(var(--room), 100dvh - var(--pad-t) - var(--pad-b));
+    grid-template-columns: calc(var(--board) + var(--half-gap)) minmax(0, 440px);
+    justify-content: center;
+  }
+
+  html[data-tablet] .screen.review {
+    --room: calc(100vw - var(--pad-l) - var(--pad-r) - 20px - 330px);
+    --board-fit: min(var(--room), 100dvh - var(--pad-t) - var(--pad-b) - var(--dock));
+  }
+
+  html[data-tablet] .screen > * {
+    margin-left: var(--half-gap);
+  }
+
+  html[data-tablet] .screen > :is(.area-board, .stage) {
+    margin: 0 var(--half-gap) 0 0;
+  }
+}
+
+/* ---------- Upright windows ---------- */
+
+@media (max-aspect-ratio: 1/1) {
+  html[data-tablet] .screen {
+    --top: max(16px, var(--safe-t));
+    --pad-b: max(14px, var(--safe-b));
+  }
+
+  html[data-tablet] .settings[open] {
+    align-items: center;
+  }
+}
+
+@media (min-width: 600px) and (min-height: 760px) and (max-aspect-ratio: 1/1) {
+  html[data-tablet] .game {
+    --rest: 270px;
+  }
+}
+
+/* Slide Over and a third of the screen are narrower than most phones. */
+@media (max-width: 359px) and (max-aspect-ratio: 1/1) {
+  html[data-tablet] .facts .fact {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html[data-tablet] .actions {
+    gap: 6px;
+  }
+
+  html[data-tablet] .actions button {
+    gap: 4px;
+    font-size: 13px;
+  }
+}
+
+/* The whole game in the review: the moves beside the engine's lines. */
+@media (min-width: 640px) and (min-height: 900px) and (max-aspect-ratio: 1/1) {
+  html[data-tablet] .coach:has(> .moves) {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(220px, 2fr) minmax(0, 3fr);
+    gap: 10px 20px;
+  }
+
+  html[data-tablet] .coach:has(> .moves) > * {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+  }
+
+  html[data-tablet] .coach:has(> .moves) > .meta {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  html[data-tablet] .coach:has(> .moves) > .moves {
+    display: block;
+    grid-column: 1;
+    align-self: stretch;
+    margin: 0;
+  }
+
+  html[data-tablet] .coach:has(> .moves) .lines-head {
+    display: flex;
+    margin-bottom: 4px;
+  }
+
+  html[data-tablet] .coach:has(> .moves) :is(.lines button, .lines .pending) {
+    height: 40px;
+  }
+}
+
+@media (min-width: 700px) and (min-height: 960px) and (max-aspect-ratio: 1/1) {
+  /* The game: the move list and the buttons share the room under the board. */
+  html[data-tablet] .game {
+    --edge: clamp(20px, 3vw, 32px);
+    --top: max(20px, var(--safe-t));
+    --pad-b: max(20px, var(--safe-b));
+    --rest: 320px;
+    grid-template-columns: minmax(0, 1fr) clamp(250px, 34%, 340px);
+    grid-template-rows: 60px auto 60px minmax(104px, 1fr);
+    align-content: stretch;
+    gap: 10px 14px;
+    padding-inline: calc((100vw - var(--board)) / 2);
+  }
+
+  html[data-tablet] .game > :is(.area-top, .area-board, .area-bottom, .game-over) {
+    grid-column: 1 / -1;
+  }
+
+  html[data-tablet] .game > .area-moves {
+    flex-direction: column;
+    align-items: stretch;
+    justify-self: stretch;
+    width: auto;
+    border-radius: 12px;
+  }
+
+  html[data-tablet] .area-moves .moves-header {
+    padding: 10px 14px 4px;
+  }
+
+  html[data-tablet] .area-moves .moves-header > span:first-child {
+    display: inline;
+  }
+
+  html[data-tablet] .area-moves .moves {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(max(200px, 45%), 1fr));
+    align-content: start;
+    column-gap: 12px;
+    flex: 1;
+    margin: 0;
+    padding: 2px 8px 8px;
+    mask-image: none;
+    overflow: hidden auto;
+  }
+
+  html[data-tablet] .area-moves .moves li {
+    display: grid;
+  }
+
+  html[data-tablet] .game > .area-actions {
+    grid-column: 2;
+    grid-row: 4;
+    grid-template-columns: 1fr 1fr;
+    align-self: stretch;
+    grid-auto-rows: minmax(50px, 1fr);
+    max-height: 180px;
+    width: auto;
+    gap: 10px;
+  }
+
+  html[data-tablet] .game > .area-actions.over-peek {
+    grid-template-columns: 1fr;
+  }
+
+  html[data-tablet] .actions button {
+    height: auto;
+    font-size: 15px;
+  }
+
+  /* The review: the coach gets its card back. */
+  html[data-tablet] .screen.review {
+    --edge: clamp(20px, 3vw, 32px);
+    --top: max(16px, var(--safe-t));
+    --pad-b: max(20px, var(--safe-b));
+    --rest: 440px;
+    row-gap: 12px;
+  }
+
+  html[data-tablet] .review:not(.summary) > .coach {
+    gap: 10px;
+    padding: 14px 18px;
+    background: var(--surface);
+    border-top: 0;
+    border-radius: 14px;
+  }
+
+  html[data-tablet] .say h2 {
+    font-size: 24px;
+  }
+
+  html[data-tablet] :is(.say .context, .say .ask, .body, .hint) {
+    font-size: 16px;
+  }
+
+  html[data-tablet] .habit q {
+    font-size: 17px;
+  }
+
+  html[data-tablet] .verdict .body {
+    display: block;
+  }
+
+  html[data-tablet] .lines-head {
+    display: flex;
+  }
+
+  html[data-tablet] .controls {
+    gap: 10px;
+  }
+
+  html[data-tablet] .controls button {
+    height: 52px;
+    font-size: 16px;
+  }
+
+  html[data-tablet] .controls .square-btn {
+    width: 52px;
+  }
+
+  html[data-tablet] .screen.review.summary {
+    row-gap: 20px;
+  }
+
+  html[data-tablet] .review.summary > .graph {
+    height: clamp(120px, 16vh, 220px);
+  }
+
+  html[data-tablet] .summary > .coach {
+    gap: 20px;
+  }
+
+  html[data-tablet] .summary .recap-head h2 {
+    font-size: 32px;
+  }
+
+  html[data-tablet] .summary :is(.recap-head p, .lessons .sub, .focus p) {
+    font-size: 15px;
+  }
+
+  html[data-tablet] .summary .lessons {
+    gap: 10px;
+  }
+
+  html[data-tablet] .summary .lessons button {
+    min-height: 72px;
+    padding: 10px 16px;
+  }
+
+  html[data-tablet] .summary .lessons .title {
+    font-size: 18px;
+  }
+
+  html[data-tablet] .summary .focus {
+    gap: 8px;
+    padding: 20px;
+  }
+
+  html[data-tablet] .summary .focus q {
+    font-size: 24px;
+  }
+}

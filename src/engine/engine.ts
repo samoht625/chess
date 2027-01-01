@@ -1,3 +1,5 @@
+import { isSuspended, onSuspend } from '../platform.ts';
+
 /** A UCI transport: the browser uses a Web Worker, scripts use a child process. */
 export interface Transport {
   post(command: string): void;
@@ -82,13 +84,21 @@ export class Engine {
   /** Send commands and resolve once `done` accepts an output line. */
   private exchange(commands: string[], done: (line: string) => boolean, timeout = STALL_MS * 3): Promise<void> {
     return new Promise((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout>;
+      const arm = () => {
+        clearTimeout(timer);
+        // Time spent in the background is no stall.
+        if (!isSuspended()) timer = setTimeout(() => settle(() => reject(new Error('Engine stalled'))), timeout);
+      };
+      const off = onSuspend(arm);
       const settle = (finish: () => void) => {
+        off();
         clearTimeout(timer);
         this.listener = null;
         this.fail = null;
         finish();
       };
-      const timer = setTimeout(() => settle(() => reject(new Error('Engine stalled'))), timeout);
+      arm();
       this.fail = (error) => settle(() => reject(error));
       this.listener = (line) => {
         if (done(line)) settle(resolve);

@@ -128,8 +128,11 @@ export function otherMove(fen, ...except) {
 
 /* ---------- Layout ---------- */
 
-/** Checks the layout criteria of section 18 for the state on screen. Returns where the fixed parts are. */
-export async function checkLayout(page, label) {
+/**
+ * Checks the layout criteria of section 18 for the state on screen. Returns where the fixed parts are.
+ * `minBoard` replaces the least board size, for screens that give room to a device's safe areas.
+ */
+export async function checkLayout(page, label, minBoard) {
   await page.waitForTimeout(250);
   const r = await page.evaluate(() => {
     const { innerWidth: w, innerHeight: h } = window;
@@ -214,22 +217,18 @@ export async function checkLayout(page, label) {
     assert.deepEqual(r.small, [], `${label}: small buttons`);
   }
   const shown = r.board > 0;
-  if (r.w === 951 && r.h === 669) {
-    assert.deepEqual(r.crossing, [], `${label}: crosses the fold`);
-    assert.ok(r.board >= 448, `${label}: board ${r.board}`);
-  }
-  if (shown && r.w === 390) assert.ok(r.board >= 384, `${label}: board ${r.board}`);
-  if (shown && r.w === 466) assert.ok(r.board >= 320, `${label}: board ${r.board}`);
-  if (shown && r.w === 844) assert.ok(r.board >= 296, `${label}: board ${r.board}`);
+  if (r.w === 951 && r.h === 669) assert.deepEqual(r.crossing, [], `${label}: crosses the fold`);
+  const least = minBoard ?? (r.w === 951 && r.h === 669 ? 448 : { 390: 384, 466: 320, 844: 296 }[r.w]);
+  if (least && (shown || (r.w === 951 && r.h === 669))) assert.ok(r.board >= least, `${label}: board ${r.board}`);
   return r.place === 'recap' ? null : r.fixed;
 }
 
 /** Walks every state of the sample review, checking the layout in each. */
-export async function layoutTour(page, name, shot = async () => {}) {
+export async function layoutTour(page, name, shot = async () => {}, minBoard) {
   const d = driver(page);
   let fixed = null;
   const check = async (state) => {
-    const now = await checkLayout(page, `${name} ${state}`);
+    const now = await checkLayout(page, `${name} ${state}`, minBoard);
     if (now) {
       fixed ??= now;
       assert.deepEqual(now, fixed, `${name} ${state}: the board, dock or controls moved`);

@@ -1,0 +1,8 @@
+// Identity of the iOS app. The Xcode project, the TestFlight workflow and the
+// App Store Connect workflow all read these values.
+TINYCHESS_BUNDLE_ID = site.tido.tinychess
+// The Apple ID of the App Store Connect record for that bundle ID.
+TINYCHESS_APPLE_ID = 6854939696
+DEVELOPMENT_TEAM = 9LTM5ZDPNS
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 1

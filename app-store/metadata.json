@@ -1,0 +1,94 @@
+{
+  "platform": "IOS",
+  "minimumBuild": 1,
+  "setup": {
+    "testFlightGroup": "Internal",
+    "testersFrom": "site.tido.craterfall",
+    "expectedTester": {
+      "label": "Tido",
+      "emailSha256": "4bbcf780e897797e29c98d949e77c014a9696fb608ee679814acc1522757e15e"
+    }
+  },
+  "app": {
+    "contentRightsDeclaration": "USES_THIRD_PARTY_CONTENT"
+  },
+  "appStoreVersion": {
+    "copyright": "2027 Thomas Carriero",
+    "releaseType": "AFTER_APPROVAL"
+  },
+  "categories": {
+    "primaryCategory": "GAMES",
+    "primarySubcategoryOne": "GAMES_BOARD",
+    "primarySubcategoryTwo": "GAMES_STRATEGY",
+    "secondaryCategory": "EDUCATION"
+  },
+  "appInfoLocalization": {
+    "name": "Tiny Chess Tutor",
+    "subtitle": "Learn from your own mistakes",
+    "privacyPolicyUrl": "https://chess.tido.site/privacy/"
+  },
+  "versionLocalization": {
+    "promotionalText": "Play a 10-minute game, then let your coach turn your costliest mistakes into short lessons. Find the better move and take one habit into your next game. Fully offline.",
+    "keywords": "coach,trainer,tactics,analysis,review,offline,elo,rating,beginner,improve,blunder,rapid,board,study",
+    "supportUrl": "https://chess.tido.site/support/",
+    "marketingUrl": "https://chess.tido.site"
+  },
+  "ageRating": {
+    "parentalControls": false,
+    "ageAssurance": false,
+    "unrestrictedWebAccess": false,
+    "socialMedia": false,
+    "socialMediaAgeRestricted": false,
+    "messagingAndChat": false,
+    "advertising": false,
+    "sharedLocation": false,
+    "datingAndRelationships": false,
+    "healthOrWellnessTopics": false,
+    "gambling": false,
+    "lootBox": false,
+    "userGeneratedContent": false,
+    "profanityOrCrudeHumor": "NONE",
+    "horrorOrFearThemes": "NONE",
+    "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+    "medicalOrTreatmentInformation": "NONE",
+    "matureOrSuggestiveThemes": "NONE",
+    "sexualContentOrNudity": "NONE",
+    "sexualContentGraphicAndNudity": "NONE",
+    "violenceCartoonOrFantasy": "NONE",
+    "violenceRealistic": "NONE",
+    "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+    "gunsOrOtherWeapons": "NONE",
+    "gamblingSimulated": "NONE",
+    "contests": "NONE"
+  },
+  "price": {
+    "baseTerritory": "USA",
+    "customerPrice": 0
+  },
+  "availability": {
+    "excludedTerritories": [
+      "CHN",
+      "VNM"
+    ],
+    "availableInNewTerritories": true
+  },
+  "reviewContactFrom": "app.setdaily.ios",
+  "review": {
+    "contactFirstName": "Thomas",
+    "contactLastName": "Carriero"
+  },
+  "screenshots": [
+    {
+      "displayType": "APP_IPHONE_61",
+      "directory": "screenshots/iphone-6.3",
+      "width": 1206,
+      "height": 2622
+    },
+    {
+      "displayType": "APP_IPAD_PRO_3GEN_129",
+      "directory": "screenshots/ipad-13",
+      "width": 2752,
+      "height": 2064
+    }
+  ]
+}

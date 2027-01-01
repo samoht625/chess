@@ -4,3 +4,8 @@ dist
 .DS_Store
 .env*
 smoke-output
+ios/Game/
+ios/build/
+xcuserdata/
+__pycache__/
+*.p8
